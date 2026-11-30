@@ -10,9 +10,9 @@
 | Field | Value |
 |---|---|
 | Latest published release | **0.9.4** (git tag `v0.9.4`) |
-| Next planned | **0.9.5** — prepared in `package.json` but not yet published (Pi SDK 1.5.2 compatibility and unresolved step-model placeholder errors already on `main`). Release stays a manual, owner-gated workflow. |
+| Next planned | **0.9.5** — prepared in `package.json` but not yet published (Pi SDK 1.6.0 compatibility and unresolved step-model placeholder errors already on `main`). Release stays a manual, owner-gated workflow. |
 | Stability | Early / pre-1.0; surface (`/baton:*` commands + YAML schema) is stabilizing |
-| CI | `npm run ci` green (typecheck + 135 tests + actual Pi SDK smoke + `npm pack --dry-run`) |
+| CI | `npm run ci` green (typecheck + 137 tests + actual Pi SDK smoke + `npm pack --dry-run`) |
 | Security | `npm audit` reports 0 vulnerabilities |
 | npm publishing | npm Trusted Publishing (OIDC), no `NPM_TOKEN` |
 
@@ -35,7 +35,7 @@ contract, and a live progress widget.
 | `lib/` | Workflow parser, schema validation, run engine, run store and inspection, subagent runner, review contract, model routing, UI widget, status formatter |
 | `agents/` | Builtin `worker` and `reviewer` subagent definitions |
 | `workflows/*.yaml` | Builtin workflows (default review loop and two-stage review gauntlet) |
-| `tests/*.test.mjs` | 135 tests (engine, store, schema, discovery, scaffold, widget, status, history, inspection, agents, commands, handoff, kebab-case, model-routing, review-contract, extension-registration, subagent-runner, Pi SDK smoke contract, smoke) |
+| `tests/*.test.mjs` | 137 tests (engine, store, schema, discovery, scaffold, widget, status, history, inspection, agents, commands, handoff, kebab-case, model-routing, review-contract, extension-registration, subagent-runner, Pi SDK smoke contract, smoke) |
 
 ### Architecture in one paragraph
 
@@ -304,7 +304,7 @@ a gap.
 **Disposition.** PR #49 was closed unmerged on 2026-09-07. Its exact
 `@earendil-works/pi-ai` and `@earendil-works/pi-coding-agent` bumps (0.84.1 to 0.84.4)
 were merged later in PR #55 on 2026-09-11. Further updates to those packages were merged
-in PR #73 (0.99.1 to 0.99.2) and PR #90 (1.5.0 to 1.5.2); PR #89 also refreshed
+in PR #73 (0.99.1 to 0.99.2), PR #90 (1.5.0 to 1.5.2), and PR #100 (1.5.2 to 1.6.0); PR #89 also refreshed
 `@types/node` on 2026-11-15. The stale PR #49 no longer had outstanding changes to apply,
 so this seed is closed without merging it.
 

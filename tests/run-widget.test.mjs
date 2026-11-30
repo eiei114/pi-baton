@@ -70,3 +70,75 @@ test("buildRunStepChecklist marks current and completed steps", async () => {
   assert.ok(checklist.some((line) => line.startsWith("✓ implement")));
   assert.ok(checklist.some((line) => line.startsWith("> review")));
 });
+
+// Pi SDK 1.6.0 makes component render() return readonly string[] and has Container
+// return the same cached array while its children are unchanged. Baton never renders
+// through a Container subclass or a component factory: it hands a fresh string[] to
+// ctx.ui.setWidget on every progress update. These tests prove the arrays are new
+// values per render and that later renders never mutate an earlier one, which is the
+// behavior the 1.6.0 contract makes load-bearing.
+test("widget builders return a fresh array per call", async () => {
+  const workflow = await loadWorkflowFromPath(
+    join(getPackageWorkflowsDir(), "default-review-loop.yaml"),
+    { id: "default-review-loop", source: "builtin" },
+  );
+
+  const update = {
+    phase: "step-start",
+    manifest,
+    workflow,
+    stepName: "review",
+    step: workflow.steps.review,
+  };
+  const first = widget.buildRunWidgetLines(update);
+  const second = widget.buildRunWidgetLines(update);
+
+  assert.deepEqual(first, second, "the same update must render the same lines");
+  assert.notEqual(first, second, "each call must own its array, not share a cache");
+  first.push("caller-owned line");
+  assert.deepEqual(second, widget.buildRunWidgetLines(update),
+    "mutating one caller's array must not affect a later render");
+});
+
+test("run UI hands a new array to setWidget on every update", async () => {
+  const { createRunUiController } = await import("../lib/run-ui.ts");
+  const workflow = await loadWorkflowFromPath(
+    join(getPackageWorkflowsDir(), "default-review-loop.yaml"),
+    { id: "default-review-loop", source: "builtin" },
+  );
+  const widgets = [];
+  const ctx = {
+    hasUI: true,
+    ui: {
+      theme: { fg: (_tone, text) => text },
+      setWidget(key, content, options) {
+        widgets.push({ key, content, options });
+      },
+      setStatus() {},
+    },
+  };
+  const controller = createRunUiController(ctx);
+
+  const updates = [
+    { phase: "run-start", manifest, workflow },
+    { phase: "step-start", manifest, workflow, stepName: "implement", step: workflow.steps.implement },
+    { phase: "step-start", manifest, workflow, stepName: "review", step: workflow.steps.review },
+  ];
+  const snapshots = [];
+  for (const update of updates) {
+    controller.onProgress(update);
+    snapshots.push(widgets.at(-1).content.slice());
+  }
+
+  assert.equal(widgets.length, updates.length);
+  for (const [index, widget] of widgets.entries()) {
+    assert.equal(widget.key, "baton-run");
+    assert.deepEqual(widget.options, { placement: "aboveEditor" });
+    assert.ok(Array.isArray(widget.content));
+    assert.notEqual(widget.content, widgets[index - 1]?.content,
+      "a render must not reuse the array from the previous render");
+    assert.deepEqual(widget.content, snapshots[index],
+      "later renders must not mutate an earlier rendered array");
+  }
+  assert.notDeepEqual(snapshots[1], snapshots[2], "each step renders its own progress");
+});

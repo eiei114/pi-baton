@@ -9,7 +9,8 @@
 
 ### Changed
 
-- Move the Pi SDK development/test pins to the 1.5.2 wave and verify the extension in the actual Pi 1.5.2 host; public peer ranges remain unchanged.
+- Move the Pi SDK development/test pins to the 1.6.0 wave and verify the extension in the actual Pi 1.6.0 host; public peer ranges remain unchanged.
+- Audit the 1.6.0 render contract (`render()` returns `readonly string[]`, `Container` caches its child array) against the progress widget: Baton builds a fresh line array per update and never mutates a rendered array, and tests now lock that in.
 - Read the expected SDK wave from the `package.json` pins in the smoke harness instead of a hard-coded `1.5.0`, so an SDK pin bump no longer fails the harness after the pins and installed packages already agree.
 - Fail a workflow run with an actionable error when a step model placeholder cannot be resolved from its session or agent.
 - Treat a placeholder `model` in agent frontmatter as unresolved (like a missing agent model) and name the agent frontmatter in the error and configuration guidance.
