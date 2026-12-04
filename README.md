@@ -8,6 +8,7 @@
 
 [![CI](https://github.com/eiei114/pi-baton/actions/workflows/ci.yml/badge.svg)](https://github.com/eiei114/pi-baton/actions/workflows/ci.yml)
 [![Publish](https://github.com/eiei114/pi-baton/actions/workflows/publish.yml/badge.svg)](https://github.com/eiei114/pi-baton/actions/workflows/publish.yml)
+[![Auto Release](https://github.com/eiei114/pi-baton/actions/workflows/auto-release.yml/badge.svg)](https://github.com/eiei114/pi-baton/actions/workflows/auto-release.yml)
 [![npm version](https://img.shields.io/npm/v/pi-baton.svg)](https://www.npmjs.com/package/pi-baton)
 [![npm downloads](https://img.shields.io/npm/dm/pi-baton.svg)](https://www.npmjs.com/package/pi-baton)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
@@ -42,14 +43,11 @@ Pin a specific version when you want reproducible installs:
 pi install npm:pi-baton@0.9.4
 ```
 
-Release status snapshot as of 2026-11-16 (refresh it when a release is published):
-`0.9.4` is the newest version published on npm. The next release, `0.9.5`, is
-prepared in [`CHANGELOG.md`](CHANGELOG.md) but is **not yet published**: it becomes
-installable only after a maintainer completes one of the maintainer-controlled
-release actions in [`docs/release.md`](docs/release.md) — explicitly dispatching
-`.github/workflows/auto-release.yml`, pushing a `v*.*.*` tag, publishing a GitHub
-Release, or explicitly dispatching `.github/workflows/publish.yml`. Until then,
-pin `@0.9.4` or omit the version.
+Release status snapshot as of 2026-12-04: `0.9.4` is the newest version published
+on npm. `0.9.5` is prepared in [`CHANGELOG.md`](CHANGELOG.md) but is
+**not yet published** — it becomes installable only after a maintainer dispatches
+a release action (see [`docs/release.md`](docs/release.md)). Until then, pin
+`@0.9.4` or omit the version.
 
 Install into the current project instead of your user Pi settings:
 
@@ -116,7 +114,7 @@ See [`docs/workflows.md`](docs/workflows.md) for an end-to-end walkthrough: step
 /baton:new
 ```
 
-Pick a name and a scaffold from `default-review-loop` is written to `.pi/baton/workflows/` and opened in editor. The scaffold includes `<your-fast-model>` / `<your-strong-model>` placeholders for step-level model overrides.
+Pick a name; a scaffold derived from `default-review-loop` is written to `.pi/baton/workflows/` and opened in your editor. The scaffold includes `<your-fast-model>` / `<your-strong-model>` placeholders for step-level model overrides.
 
 The shipped `workflows/` directory also includes `two-stage-review-gauntlet.yaml`, a second builtin graph that demonstrates chaining two review gates before completion.
 
