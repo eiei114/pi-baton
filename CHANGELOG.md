@@ -15,6 +15,7 @@
 - Fail a workflow run with an actionable error when a step model placeholder cannot be resolved from its session or agent.
 - Treat a placeholder `model` in agent frontmatter as unresolved (like a missing agent model) and name the agent frontmatter in the error and configuration guidance.
 - Bump the package version for the Pi SDK compatibility update and workflow execution fix.
+- Refresh the README install section: restate the release-status snapshot as a short note dated 2026-12-04 (`0.9.4` stays the newest published version and `0.9.5` stays uninstallable until a maintainer dispatches a release action), and add the `Auto Release` badge for `.github/workflows/auto-release.yml`.
 
 ### Fixed
 
