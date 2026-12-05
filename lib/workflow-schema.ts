@@ -21,10 +21,10 @@ function requireString(value: unknown, field: string): string {
   return value.trim();
 }
 
-function optionalString(value: unknown): string | undefined {
+function optionalString(value: unknown, field: string): string | undefined {
   if (value === undefined || value === null) return undefined;
   if (typeof value !== "string" || value.trim() === "") {
-    throw new WorkflowValidationError("model must be a non-empty string when provided");
+    throw new WorkflowValidationError(`${field} must be a non-empty string when provided`);
   }
   return value.trim();
 }
@@ -36,7 +36,7 @@ function parseStep(name: string, raw: unknown): WorkflowStep {
 
   const agent = requireString(raw.agent, `steps.${name}.agent`);
   const prompt = requireString(raw.prompt, `steps.${name}.prompt`);
-  const model = optionalString(raw.model);
+  const model = optionalString(raw.model, `steps.${name}.model`);
   const hasNext = raw.next !== undefined;
   const hasAccept = raw.on_accept !== undefined;
   const hasReject = raw.on_reject !== undefined;
