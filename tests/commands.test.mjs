@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { access, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -412,6 +412,22 @@ test("baton:status shows no-active-run message", async () => {
     await handlers.get("baton:status")(undefined, createCtx(cwd, ui));
     const message = ui.notifications.find((entry) => entry.message === NO_ACTIVE_RUN_MESSAGE);
     assert.ok(message);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("baton:status requires interactive UI without creating Baton storage", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-baton-cmd-status-no-ui-"));
+  const ui = createMockUi();
+
+  try {
+    await handlers.get("baton:status")(undefined, createCtx(cwd, ui, { hasUI: false }));
+
+    assert.deepEqual(ui.notifications, [
+      { message: "Pi Baton commands require interactive UI.", level: "warning" },
+    ]);
+    await assert.rejects(stat(join(cwd, ".pi", "baton")), { code: "ENOENT" });
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }

@@ -88,6 +88,8 @@ Then run:
 
 Use `/baton:status` for the active run or the single most recent finished run. Use `/baton:history` to find a recent completed or failed run and its run directory; use `/baton:inspect` to choose one of those runs and read its bounded structured step summaries and review decision. `/baton:inspect` never opens raw output.
 
+`/baton:status` and `/baton:history` need an interactive Pi session: from a non-interactive or headless host they warn `Pi Baton commands require interactive UI.` and return without reading run state.
+
 Builtin workflows work out of the box — no agent setup required:
 
 - `Default Review Loop` (`implement → review → fix`)

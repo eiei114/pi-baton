@@ -9,6 +9,7 @@
 
 ### Changed
 
+- Guard `/baton:status` and `/baton:history` with the same interactive-UI check as the other Baton commands: in a non-interactive session they now warn `Pi Baton commands require interactive UI.` and return before reading run state, instead of attempting a notification without the guard.
 - Move the Pi SDK development/test pins to the 1.6.0 wave and verify the extension in the actual Pi 1.6.0 host; public peer ranges remain unchanged.
 - Audit the 1.6.0 render contract (`render()` returns `readonly string[]`, `Container` caches its child array) against the progress widget: Baton builds a fresh line array per update and never mutates a rendered array, and tests now lock that in.
 - Read the expected SDK wave from the `package.json` pins in the smoke harness instead of a hard-coded `1.5.0`, so an SDK pin bump no longer fails the harness after the pins and installed packages already agree.
