@@ -246,7 +246,9 @@ test("baton:history shows the empty state without creating Baton storage", async
     },
   });
 
-  assert.deepEqual(notifications, [{ message: NO_TERMINAL_HISTORY_MESSAGE, level: "info" }]);
+  assert.deepEqual(notifications, [
+    { message: "Pi Baton commands require interactive UI.", level: "warning" },
+  ]);
   await assert.rejects(stat(join(cwd, ".pi", "baton")), { code: "ENOENT" });
 });
 
@@ -284,6 +286,7 @@ test("baton:history command notifies formatted terminal run history", async () =
 
     await handler(undefined, {
       cwd,
+      hasUI: true,
       ui: {
         notify(message, level) {
           notifications.push({ message, level });

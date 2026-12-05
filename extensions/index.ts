@@ -203,6 +203,8 @@ export default function (pi: ExtensionAPI) {
   pi.registerCommand("baton:status", {
     description: "Show the active Baton run summary",
     handler: async (_args, ctx) => {
+      if (!requireUi(ctx)) return;
+
       const manifest = (await loadActiveRun(ctx.cwd)) ?? (await loadMostRecentTerminalRun(ctx.cwd));
       if (!manifest) {
         ctx.ui.notify(NO_ACTIVE_RUN_MESSAGE, "info");
@@ -216,6 +218,8 @@ export default function (pi: ExtensionAPI) {
   pi.registerCommand("baton:history", {
     description: "List recent completed or failed Baton runs from persisted history",
     handler: async (_args, ctx) => {
+      if (!requireUi(ctx)) return;
+
       const history = await loadTerminalRunHistory(ctx.cwd, { ensureDirectories: false });
       ctx.ui.notify(formatHistorySummary(history), "info");
     },
