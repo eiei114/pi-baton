@@ -229,6 +229,31 @@ test("baton:start keeps local precedence when selecting a builtin row with the s
   }
 });
 
+test("baton:start aborts on one broken local workflow without creating a run", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-baton-cmd-broken-local-workflow-"));
+  const ui = createMockUi();
+
+  try {
+    const workflowsDir = getWorkflowsDir(cwd);
+    await mkdir(workflowsDir, { recursive: true });
+    await writeFile(
+      join(workflowsDir, "broken.yaml"),
+      "name: Broken Loop\niteration_cap: 0\nsteps:\n  implement:\n    agent: worker\n    prompt: do work\n    next: implement\n",
+      "utf8",
+    );
+
+    await handlers.get("baton:start")(undefined, createCtx(cwd, ui));
+
+    assert.deepEqual(ui.notifications, [
+      { message: "Workflow validation failed: iteration_cap must be a positive integer", level: "error" },
+    ]);
+    assert.deepEqual(await readdir(getRunsDir(cwd)), []);
+    assert.equal(await loadActiveRun(cwd), null);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
 test("baton:start cancels workflow selection without prompting for a brief or creating a run", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "pi-baton-cmd-cancel-start-"));
   const ui = createMockUi();

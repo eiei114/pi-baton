@@ -9,6 +9,8 @@ This guide walks through authoring a custom Pi Baton workflow YAML. For a compac
 | `.pi/baton/workflows/*.yaml` | user | Your custom workflows; listed first in `/baton:start` |
 | `workflows/*.yaml` (package) | builtin | Shipped with pi-baton (`default-review-loop`, `two-stage-review-gauntlet`) |
 
+A user workflow that fails schema validation aborts `/baton:start` and, if it shares a builtin's id, keeps that builtin unreachable until you fix or remove the broken file.
+
 Run `/baton:new` to scaffold a new file under `.pi/baton/workflows/`. The scaffold copies the default review loop and adds `<your-fast-model>` / `<your-strong-model>` placeholders on worker and reviewer steps.
 
 The **first step key** in `steps:` is the entry step when a run starts.
