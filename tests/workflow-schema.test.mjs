@@ -177,6 +177,44 @@ steps:
   assert.equal(workflow.steps.review.on_reject, "fix");
 });
 
+test("parseWorkflowDocument rejects invalid model values with the step-qualified path", () => {
+  const base = `name: Model
+iteration_cap: 1
+steps:
+  implement:
+    agent: worker
+    prompt: x
+    next: implement`;
+
+  for (const model of ['""', '"   "', "42"]) {
+    assert.throws(
+      () => parse(`${base}\n    model: ${model}`),
+      (error) =>
+        error instanceof WorkflowValidationError &&
+        error.message === "steps.implement.model must be a non-empty string when provided",
+    );
+  }
+});
+
+test("parseWorkflowDocument keeps model optional and trims a valid model", () => {
+  const base = `name: Model
+iteration_cap: 1
+steps:
+  implement:
+    agent: worker
+    prompt: x
+    next: implement`;
+
+  const withoutModel = parse(base);
+  assert.equal(withoutModel.steps.implement.model, undefined);
+
+  const nullModel = parse(`${base}\n    model: null`);
+  assert.equal(nullModel.steps.implement.model, undefined);
+
+  const withModel = parse(`${base}\n    model: "  fast-model  "`);
+  assert.equal(withModel.steps.implement.model, "fast-model");
+});
+
 test("parseWorkflowDocument rejects mixed linear and review transitions", () => {
   assert.throws(
     () =>
