@@ -6,6 +6,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 const { discoverWorkflowItems, loadWorkflowById } = await import("../lib/workflow-discovery.ts");
+const { WorkflowValidationError } = await import("../lib/workflow-schema.ts");
 
 const userWorkflow = `name: User First
 iteration_cap: 2
@@ -95,6 +96,33 @@ test("loadWorkflowById prefers a user workflow over a builtin with the same id",
     assert.equal(workflow.name, "User First");
     assert.equal(workflow.source, "user");
     assert.equal(workflow.path, join(workflowsDir, "default-review-loop.yaml"));
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("loadWorkflowById rejects a schema-invalid user workflow instead of falling back to the builtin", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-baton-discovery-shadow-invalid-"));
+  const workflowsDir = join(cwd, ".pi", "baton", "workflows");
+
+  try {
+    await mkdir(workflowsDir, { recursive: true });
+    await writeFile(
+      join(workflowsDir, "default-review-loop.yaml"),
+      "name: Broken Override\niteration_cap: 0\nsteps:\n  implement:\n    agent: worker\n    prompt: go\n    next: implement\n",
+      "utf8",
+    );
+
+    await assert.rejects(
+      () => loadWorkflowById(cwd, "default-review-loop"),
+      (error) => {
+        assert.ok(error instanceof WorkflowValidationError);
+        // The message must name the offending field, never the machine-specific path.
+        assert.match(error.message, /iteration_cap must be a positive integer/);
+        assert.ok(!error.message.includes(cwd));
+        return true;
+      },
+    );
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
