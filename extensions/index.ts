@@ -24,7 +24,7 @@ import {
 } from "../lib/status.ts";
 import { createSubagentRunner } from "../lib/subagent-runner.ts";
 import { WorkflowNameCollisionError, createWorkflowScaffold } from "../lib/workflow-scaffold.ts";
-import { WorkflowValidationError } from "../lib/workflow-schema.ts";
+import { WorkflowValidationError, parseWorkflowDocument } from "../lib/workflow-schema.ts";
 import { discoverWorkflowItems, loadWorkflowById } from "../lib/workflow-discovery.ts";
 
 function requireUi(ctx: ExtensionCommandContext): boolean {
@@ -34,10 +34,22 @@ function requireUi(ctx: ExtensionCommandContext): boolean {
 }
 
 async function openWorkflowEditor(ctx: ExtensionCommandContext, filePath: string): Promise<void> {
-  const content = await readFile(filePath, "utf8");
-  const edited = await ctx.ui.editor(`Edit workflow: ${basename(filePath)}`, content);
-  if (edited !== undefined && edited !== content) {
+  const id = basename(filePath, ".yaml");
+  let content = await readFile(filePath, "utf8");
+  while (true) {
+    const edited = await ctx.ui.editor(`Edit workflow: ${basename(filePath)}`, content);
+    // Cancel or an unchanged re-submission keeps the valid file on disk as-is.
+    if (edited === undefined || edited === content) return;
+    try {
+      parseWorkflowDocument(edited, { id, source: "user", path: filePath });
+    } catch (error) {
+      if (!(error instanceof WorkflowValidationError)) throw error;
+      ctx.ui.notify(`Workflow validation failed: ${error.message}`, "warning");
+      content = edited;
+      continue;
+    }
     await writeFile(filePath, edited, "utf8");
+    return;
   }
 }
 

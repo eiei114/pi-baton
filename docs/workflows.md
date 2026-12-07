@@ -11,7 +11,7 @@ This guide walks through authoring a custom Pi Baton workflow YAML. For a compac
 
 A user workflow that fails schema validation aborts `/baton:start` and, if it shares a builtin's id, keeps that builtin unreachable until you fix or remove the broken file.
 
-Run `/baton:new` to scaffold a new file under `.pi/baton/workflows/`. The scaffold copies the default review loop and adds `<your-fast-model>` / `<your-strong-model>` placeholders on worker and reviewer steps.
+Run `/baton:new` to scaffold a new file under `.pi/baton/workflows/`. The scaffold copies the default review loop and adds `<your-fast-model>` / `<your-strong-model>` placeholders on worker and reviewer steps. The edited text is validated against the workflow schema before it is saved: an invalid edit warns `Workflow validation failed: <message>` and re-opens the editor with your text, and cancelling the editor keeps the valid scaffold.
 
 The **first step key** in `steps:` is the entry step when a run starts.
 

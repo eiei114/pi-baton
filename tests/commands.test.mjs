@@ -120,6 +120,116 @@ test("baton:new rejects empty workflow names inline", async () => {
   }
 });
 
+test("baton:new keeps the valid scaffold when the editor returns an invalid workflow", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-baton-cmd-new-invalid-edit-"));
+  const invalidYaml = `name: Edited Loop
+iteration_cap: 3
+steps:
+  implement:
+    agent: worker
+    prompt: do work
+    on_accept: _complete
+`;
+  const ui = createMockUi({ inputs: ["Edited Loop"], editorContent: invalidYaml });
+
+  try {
+    await handlers.get("baton:new")(undefined, createCtx(cwd, ui));
+
+    const warning = ui.notifications.find((entry) => entry.level === "warning");
+    assert.equal(
+      warning?.message,
+      "Workflow validation failed: steps.implement must define next or both on_accept and on_reject",
+    );
+
+    const filePath = join(cwd, ".pi", "baton", "workflows", "edited-loop.yaml");
+    const content = await readFile(filePath, "utf8");
+    assert.notEqual(content, invalidYaml);
+    const workflow = parseWorkflowDocument(content, { id: "edited-loop", source: "user", path: filePath });
+    assert.equal(workflow.name, "Edited Loop");
+    assert.match(content, /model: <your-fast-model>/);
+    assert.match(content, /model: <your-strong-model>/);
+
+    const created = ui.notifications.filter((entry) => entry.level === "info");
+    assert.equal(created.length, 1);
+    assert.match(created[0].message, /Created workflow scaffold/);
+    assert.deepEqual(await readdir(getRunsDir(cwd)), []);
+    assert.equal(await loadActiveRun(cwd), null);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("baton:new keeps the valid scaffold when the editor is cancelled", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-baton-cmd-new-cancel-edit-"));
+  const ui = createMockUi({ inputs: ["Cancelled Loop"] });
+  ui.editor = async () => undefined;
+
+  try {
+    await handlers.get("baton:new")(undefined, createCtx(cwd, ui));
+
+    const filePath = join(cwd, ".pi", "baton", "workflows", "cancelled-loop.yaml");
+    const content = await readFile(filePath, "utf8");
+    const workflow = parseWorkflowDocument(content, { id: "cancelled-loop", source: "user", path: filePath });
+    assert.equal(workflow.name, "Cancelled Loop");
+    assert.match(content, /model: <your-fast-model>/);
+    assert.match(content, /model: <your-strong-model>/);
+
+    assert.equal(ui.notifications.length, 1);
+    assert.equal(ui.notifications[0].level, "info");
+    assert.match(ui.notifications[0].message, /Created workflow scaffold/);
+    assert.deepEqual(await readdir(getRunsDir(cwd)), []);
+    assert.equal(await loadActiveRun(cwd), null);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("baton:new writes a corrected edit after one invalid submission", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-baton-cmd-new-corrected-edit-"));
+  const invalidYaml = `name: Corrected Loop
+iteration_cap: 0
+steps:
+  implement:
+    agent: worker
+    prompt: do work
+    next: implement
+`;
+  const correctedYaml = `name: Corrected Loop
+iteration_cap: 3
+steps:
+  implement:
+    agent: worker
+    prompt: do work
+    next: implement
+`;
+  const ui = createMockUi({ inputs: ["Corrected Loop"] });
+  const submissions = [invalidYaml, correctedYaml];
+  let editorCalls = 0;
+  ui.editor = async (_title, content) => submissions[editorCalls++] ?? content;
+
+  try {
+    await handlers.get("baton:new")(undefined, createCtx(cwd, ui));
+
+    assert.equal(editorCalls, 2);
+    const warning = ui.notifications.find((entry) => entry.level === "warning");
+    assert.equal(
+      warning?.message,
+      "Workflow validation failed: iteration_cap must be a positive integer",
+    );
+
+    const filePath = join(cwd, ".pi", "baton", "workflows", "corrected-loop.yaml");
+    assert.equal(await readFile(filePath, "utf8"), correctedYaml);
+
+    const created = ui.notifications.filter((entry) => entry.level === "info");
+    assert.equal(created.length, 1);
+    assert.match(created[0].message, /Created workflow scaffold/);
+    assert.deepEqual(await readdir(getRunsDir(cwd)), []);
+    assert.equal(await loadActiveRun(cwd), null);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
 test("baton:new requires interactive UI", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "pi-baton-cmd-no-ui-"));
 

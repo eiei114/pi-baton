@@ -43,8 +43,8 @@ Pin a specific version when you want reproducible installs:
 pi install npm:pi-baton@0.9.4
 ```
 
-Release status snapshot as of 2026-12-04: `0.9.4` is the newest version published
-on npm. `0.9.5` is prepared in [`CHANGELOG.md`](CHANGELOG.md) but is
+Release status snapshot as of 2026-12-07: `0.9.4` is the newest version published
+on npm. `0.9.6` is prepared in [`CHANGELOG.md`](CHANGELOG.md) but is
 **not yet published** — it becomes installable only after a maintainer dispatches
 a release action (see [`docs/release.md`](docs/release.md)). Until then, pin
 `@0.9.4` or omit the version.
@@ -116,7 +116,7 @@ See [`docs/workflows.md`](docs/workflows.md) for an end-to-end walkthrough: step
 /baton:new
 ```
 
-Pick a name; a scaffold derived from `default-review-loop` is written to `.pi/baton/workflows/` and opened in your editor. The scaffold includes `<your-fast-model>` / `<your-strong-model>` placeholders for step-level model overrides.
+Pick a name; a scaffold derived from `default-review-loop` is written to `.pi/baton/workflows/` and opened in your editor. The scaffold includes `<your-fast-model>` / `<your-strong-model>` placeholders for step-level model overrides. Your edit is validated before it is saved: an invalid edit warns `Workflow validation failed: …` and re-opens the editor with your text, while cancelling keeps the valid scaffold on disk.
 
 The shipped `workflows/` directory also includes `two-stage-review-gauntlet.yaml`, a second builtin graph that demonstrates chaining two review gates before completion.
 
