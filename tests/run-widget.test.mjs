@@ -71,12 +71,12 @@ test("buildRunStepChecklist marks current and completed steps", async () => {
   assert.ok(checklist.some((line) => line.startsWith("> review")));
 });
 
-// Pi SDK 1.6.0 makes component render() return readonly string[] and has Container
-// return the same cached array while its children are unchanged. Baton never renders
-// through a Container subclass or a component factory: it hands a fresh string[] to
-// ctx.ui.setWidget on every progress update. These tests prove the arrays are new
-// values per render and that later renders never mutate an earlier one, which is the
-// behavior the 1.6.0 contract makes load-bearing.
+// Pi SDK 1.6.0 made component render() return readonly string[] and has Container
+// return the same cached array while its children are unchanged; 1.7.0 keeps both.
+// Baton never renders through a Container subclass or a component factory: it hands a
+// fresh string[] to ctx.ui.setWidget on every progress update. These tests prove the
+// arrays are new values per render and that later renders never mutate an earlier one,
+// which is the behavior the render contract makes load-bearing.
 test("widget builders return a fresh array per call", async () => {
   const workflow = await loadWorkflowFromPath(
     join(getPackageWorkflowsDir(), "default-review-loop.yaml"),
