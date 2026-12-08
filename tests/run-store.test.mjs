@@ -1,18 +1,21 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
 const {
   createIdleRun,
+  inspectActiveRun,
+  inspectActiveRunPointer,
   loadActiveRun,
   loadMostRecentTerminalRun,
   setActiveRunPointer,
   updateRunState,
   ActiveRunGuardError,
+  UnreadableActiveRunError,
 } = await import("../lib/run-store.ts");
-const { getActiveRunPointerPath, getPackageWorkflowsDir, getRunManifestPath } = await import("../lib/paths.ts");
+const { ensureBatonScaffolding, getActiveRunPointerPath, getPackageWorkflowsDir, getRunManifestPath, getRunsDir } = await import("../lib/paths.ts");
 
 const runInput = {
   workflowId: "default-review-loop",
@@ -121,7 +124,7 @@ test("loadActiveRun returns null when active pointer targets unreadable manifest
   }
 });
 
-test("createIdleRun succeeds when active pointer targets unreadable manifest", async () => {
+test("createIdleRun refuses to replace a pointer whose run manifest is unreadable", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "pi-baton-store-recover-corrupt-"));
   const runId = "20260623000000-corrupt02";
   runInput.targetDirectory = cwd;
@@ -131,11 +134,87 @@ test("createIdleRun succeeds when active pointer targets unreadable manifest", a
     await mkdir(runDir, { recursive: true });
     await writeFile(getRunManifestPath(cwd, runId), "{not-json", "utf8");
     await setActiveRunPointer(cwd, runId);
+    const pointerBefore = await readFile(getActiveRunPointerPath(cwd), "utf8");
 
-    const manifest = await createIdleRun(cwd, { ...runInput, taskBrief: "recovered after corrupt pointer" });
-    assert.equal(manifest.state, "idle");
-    assert.notEqual(manifest.id, runId);
-    assert.equal((await loadActiveRun(cwd))?.id, manifest.id);
+    await assert.rejects(
+      () => createIdleRun(cwd, { ...runInput, taskBrief: "blocked by corrupt manifest" }),
+      UnreadableActiveRunError,
+    );
+
+    assert.equal(await readFile(getActiveRunPointerPath(cwd), "utf8"), pointerBefore);
+    assert.deepEqual(await readdir(getRunsDir(cwd)), [runId]);
+    assert.equal(await loadActiveRun(cwd), null);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("inspectActiveRunPointer reports absent, ok and unreadable pointers", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-baton-store-inspect-pointer-"));
+
+  try {
+    assert.deepEqual(await inspectActiveRunPointer(cwd), { status: "absent" });
+
+    await ensureBatonScaffolding(cwd);
+    assert.deepEqual(await inspectActiveRunPointer(cwd), { status: "absent" });
+
+    await setActiveRunPointer(cwd, "20260623000000-inspect01");
+    assert.deepEqual(await inspectActiveRunPointer(cwd), {
+      status: "ok",
+      pointer: { runId: "20260623000000-inspect01" },
+    });
+
+    await writeFile(getActiveRunPointerPath(cwd), "{not-json", "utf8");
+    assert.deepEqual(await inspectActiveRunPointer(cwd), { status: "unreadable" });
+
+    await writeFile(getActiveRunPointerPath(cwd), `${JSON.stringify({})}\n`, "utf8");
+    assert.deepEqual(await inspectActiveRunPointer(cwd), { status: "unreadable" });
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("inspectActiveRun reports absent, ok and unreadable run manifests", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-baton-store-inspect-run-"));
+  runInput.targetDirectory = cwd;
+
+  try {
+    assert.deepEqual(await inspectActiveRun(cwd), { status: "absent" });
+
+    const manifest = await createIdleRun(cwd, runInput);
+    const inspection = await inspectActiveRun(cwd);
+    assert.equal(inspection.status, "ok");
+    assert.equal(inspection.manifest?.id, manifest.id);
+
+    await rm(getRunManifestPath(cwd, manifest.id));
+    assert.deepEqual(await inspectActiveRun(cwd), { status: "unreadable" });
+
+    await writeFile(getRunManifestPath(cwd, manifest.id), `${JSON.stringify({ id: manifest.id })}\n`, "utf8");
+    assert.deepEqual(await inspectActiveRun(cwd), { status: "unreadable" });
+
+    await writeFile(getActiveRunPointerPath(cwd), "{not-json", "utf8");
+    assert.deepEqual(await inspectActiveRun(cwd), { status: "unreadable" });
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("createIdleRun refuses to overwrite an unreadable pointer and leaves it byte-identical", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-baton-store-corrupt-pointer-"));
+  runInput.targetDirectory = cwd;
+
+  try {
+    await ensureBatonScaffolding(cwd);
+    const damaged = '{"runId": "20260623000000-trunc';
+    await writeFile(getActiveRunPointerPath(cwd), damaged, "utf8");
+
+    await assert.rejects(
+      () => createIdleRun(cwd, { ...runInput, taskBrief: "blocked by corrupt pointer" }),
+      UnreadableActiveRunError,
+    );
+
+    assert.equal(await readFile(getActiveRunPointerPath(cwd), "utf8"), damaged);
+    assert.deepEqual(await readdir(getRunsDir(cwd)), []);
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }

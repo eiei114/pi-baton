@@ -29,6 +29,9 @@ export function formatStatusSummary(manifest: RunManifest): string {
 export const NO_ACTIVE_RUN_MESSAGE =
   "No active Baton run. Start one with /baton:start after choosing a workflow and task brief.";
 
+export const UNREADABLE_ACTIVE_RUN_MESSAGE =
+  "Cannot read the active Baton run: .pi/baton/active-run.json or its run manifest is unreadable. Repair or move .pi/baton/active-run.json, then use /baton:history to pick the run.";
+
 export const NO_TERMINAL_HISTORY_MESSAGE =
   "No completed or failed Baton runs yet. Start one with /baton:start, then /baton:run.";
 

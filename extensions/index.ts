@@ -12,13 +12,16 @@ import {
 import { createRunUiController } from "../lib/run-ui.ts";
 import {
   ActiveRunGuardError,
+  UnreadableActiveRunError,
   createIdleRun,
+  inspectActiveRun,
   loadActiveRun,
   loadMostRecentTerminalRun,
   loadTerminalRunHistory,
 } from "../lib/run-store.ts";
 import {
   NO_ACTIVE_RUN_MESSAGE,
+  UNREADABLE_ACTIVE_RUN_MESSAGE,
   formatHistorySummary,
   formatStatusSummary,
 } from "../lib/status.ts";
@@ -148,6 +151,10 @@ export default function (pi: ExtensionAPI) {
           ctx.ui.notify(error.message, "warning");
           return;
         }
+        if (error instanceof UnreadableActiveRunError) {
+          ctx.ui.notify(UNREADABLE_ACTIVE_RUN_MESSAGE, "warning");
+          return;
+        }
         if (error instanceof WorkflowValidationError) {
           ctx.ui.notify(`Workflow validation failed: ${error.message}`, "error");
           return;
@@ -216,6 +223,12 @@ export default function (pi: ExtensionAPI) {
     description: "Show the active Baton run summary",
     handler: async (_args, ctx) => {
       if (!requireUi(ctx)) return;
+
+      const inspection = await inspectActiveRun(ctx.cwd);
+      if (inspection.status === "unreadable") {
+        ctx.ui.notify(UNREADABLE_ACTIVE_RUN_MESSAGE, "warning");
+        return;
+      }
 
       const manifest = (await loadActiveRun(ctx.cwd)) ?? (await loadMostRecentTerminalRun(ctx.cwd));
       if (!manifest) {
