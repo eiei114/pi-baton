@@ -31,12 +31,67 @@ export class ActiveRunGuardError extends Error {
   }
 }
 
+export class UnreadableActiveRunError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "UnreadableActiveRunError";
+  }
+}
+
 export async function readActiveRunPointer(cwd: string): Promise<ActiveRunPointer | null> {
   try {
     return await readJson<ActiveRunPointer>(getActiveRunPointerPath(cwd));
   } catch {
     return null;
   }
+}
+
+export type ActiveRunPointerInspection =
+  | { status: "absent" }
+  | { status: "ok"; pointer: ActiveRunPointer }
+  | { status: "unreadable" };
+
+export async function inspectActiveRunPointer(cwd: string): Promise<ActiveRunPointerInspection> {
+  let text: string;
+  try {
+    text = await readFile(getActiveRunPointerPath(cwd), "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return { status: "absent" };
+    return { status: "unreadable" };
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    return { status: "unreadable" };
+  }
+
+  if (!parsed || typeof parsed !== "object") return { status: "unreadable" };
+  const runId = (parsed as Partial<ActiveRunPointer>).runId;
+  if (typeof runId !== "string" || !runId) return { status: "unreadable" };
+
+  return { status: "ok", pointer: parsed as ActiveRunPointer };
+}
+
+export type ActiveRunInspection =
+  | { status: "absent" }
+  | { status: "ok"; manifest: RunManifest }
+  | { status: "unreadable" };
+
+export async function inspectActiveRun(cwd: string): Promise<ActiveRunInspection> {
+  const pointer = await inspectActiveRunPointer(cwd);
+  if (pointer.status !== "ok") return { status: pointer.status };
+
+  let manifest: unknown;
+  try {
+    manifest = await readJson<unknown>(getRunManifestPath(cwd, pointer.pointer.runId));
+  } catch {
+    return { status: "unreadable" };
+  }
+  if (!isCompleteRunManifest(manifest)) return { status: "unreadable" };
+
+  return { status: "ok", manifest };
 }
 
 export async function readRunManifest(cwd: string, runId: string): Promise<RunManifest> {
@@ -209,10 +264,15 @@ export interface CreateRunInput {
 export async function createIdleRun(cwd: string, input: CreateRunInput): Promise<RunManifest> {
   await ensureBatonScaffolding(cwd);
 
-  const active = await loadActiveRun(cwd);
-  if (active) {
+  const inspection = await inspectActiveRun(cwd);
+  if (inspection.status === "unreadable") {
+    throw new UnreadableActiveRunError(
+      "The active run pointer or its run manifest is unreadable. Refusing to overwrite .pi/baton/active-run.json.",
+    );
+  }
+  if (inspection.status === "ok" && !isTerminalRunState(inspection.manifest.state)) {
     throw new ActiveRunGuardError(
-      `Active run ${active.id} is ${active.state}. Use /baton:status or /baton:run before starting a new run.`,
+      `Active run ${inspection.manifest.id} is ${inspection.manifest.state}. Use /baton:status or /baton:run before starting a new run.`,
     );
   }
 

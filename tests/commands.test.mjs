@@ -6,8 +6,8 @@ import test from "node:test";
 
 const { default: registerBaton } = await import("../extensions/index.ts");
 const { createIdleRun, loadActiveRun, updateRunState } = await import("../lib/run-store.ts");
-const { getPackageWorkflowsDir, getRunsDir, getWorkflowsDir } = await import("../lib/paths.ts");
-const { NO_ACTIVE_RUN_MESSAGE } = await import("../lib/status.ts");
+const { getActiveRunPointerPath, getPackageWorkflowsDir, getRunManifestPath, getRunsDir, getWorkflowsDir } = await import("../lib/paths.ts");
+const { NO_ACTIVE_RUN_MESSAGE, UNREADABLE_ACTIVE_RUN_MESSAGE } = await import("../lib/status.ts");
 const { parseWorkflowDocument } = await import("../lib/workflow-schema.ts");
 
 function captureCommandHandlers() {
@@ -519,7 +519,7 @@ test("baton:status falls back to terminal failed run with iteration-cap reason",
   }
 });
 
-test("baton:status shows no-active-run message when pointer manifest is unreadable", async () => {
+test("baton:status warns when the pointer run manifest is unreadable", async () => {
   const cwd = await mkdtemp(join(tmpdir(), "pi-baton-cmd-status-corrupt-"));
   const ui = createMockUi();
   const runId = "20260623000000-corrupt04";
@@ -532,8 +532,82 @@ test("baton:status shows no-active-run message when pointer manifest is unreadab
 
     await handlers.get("baton:status")(undefined, createCtx(cwd, ui));
 
-    const message = ui.notifications.find((entry) => entry.message === NO_ACTIVE_RUN_MESSAGE);
-    assert.ok(message);
+    assert.deepEqual(ui.notifications, [
+      { message: UNREADABLE_ACTIVE_RUN_MESSAGE, level: "warning" },
+    ]);
+    assert.ok(!UNREADABLE_ACTIVE_RUN_MESSAGE.includes(cwd));
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("baton:status warns when the active-run pointer is unreadable", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-baton-cmd-status-corrupt-pointer-"));
+  const ui = createMockUi();
+
+  try {
+    await mkdir(join(cwd, ".pi", "baton"), { recursive: true });
+    await writeFile(getActiveRunPointerPath(cwd), '{"runId": "20260623000000-trunc', "utf8");
+
+    await handlers.get("baton:status")(undefined, createCtx(cwd, ui));
+
+    assert.deepEqual(ui.notifications, [
+      { message: UNREADABLE_ACTIVE_RUN_MESSAGE, level: "warning" },
+    ]);
+    assert.ok(UNREADABLE_ACTIVE_RUN_MESSAGE.includes(".pi/baton/active-run.json"));
+    assert.ok(!UNREADABLE_ACTIVE_RUN_MESSAGE.includes(cwd));
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("baton:start refuses to overwrite an unreadable active-run pointer", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-baton-cmd-start-corrupt-pointer-"));
+  const ui = createMockUi({ inputs: ["Should not create a run"] });
+
+  try {
+    await mkdir(join(cwd, ".pi", "baton"), { recursive: true });
+    const damaged = '{"runId": "20260623000000-trunc';
+    await writeFile(getActiveRunPointerPath(cwd), damaged, "utf8");
+
+    await handlers.get("baton:start")(undefined, createCtx(cwd, ui));
+
+    assert.deepEqual(ui.notifications, [
+      { message: UNREADABLE_ACTIVE_RUN_MESSAGE, level: "warning" },
+    ]);
+    assert.equal(await readFile(getActiveRunPointerPath(cwd), "utf8"), damaged);
+    assert.deepEqual(await readdir(getRunsDir(cwd)), []);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("baton:start refuses a pointer whose run.json is missing or incomplete", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-baton-cmd-start-missing-manifest-"));
+  const ui = createMockUi({ inputs: ["Should not create a run"] });
+  const runId = "20260623000000-missing01";
+
+  try {
+    await mkdir(join(cwd, ".pi", "baton", "runs", runId), { recursive: true });
+    await writeFile(getActiveRunPointerPath(cwd), `${JSON.stringify({ runId })}\n`, "utf8");
+    const pointerBefore = await readFile(getActiveRunPointerPath(cwd), "utf8");
+
+    await handlers.get("baton:start")(undefined, createCtx(cwd, ui));
+
+    assert.deepEqual(ui.notifications, [
+      { message: UNREADABLE_ACTIVE_RUN_MESSAGE, level: "warning" },
+    ]);
+    assert.deepEqual(await readdir(getRunsDir(cwd)), [runId]);
+
+    await writeFile(getRunManifestPath(cwd, runId), `${JSON.stringify({ id: runId })}\n`, "utf8");
+    const incompleteUi = createMockUi({ inputs: ["Should not create a run either"] });
+    await handlers.get("baton:start")(undefined, createCtx(cwd, incompleteUi));
+
+    assert.deepEqual(incompleteUi.notifications, [
+      { message: UNREADABLE_ACTIVE_RUN_MESSAGE, level: "warning" },
+    ]);
+    assert.equal(await readFile(getActiveRunPointerPath(cwd), "utf8"), pointerBefore);
+    assert.deepEqual(await readdir(getRunsDir(cwd)), [runId]);
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }

@@ -44,7 +44,7 @@ pi install npm:pi-baton@0.9.4
 ```
 
 Release status snapshot as of 2026-12-07: `0.9.4` is the newest version published
-on npm. `0.9.6` is prepared in [`CHANGELOG.md`](CHANGELOG.md) but is
+on npm. `0.9.7` is prepared in [`CHANGELOG.md`](CHANGELOG.md) but is
 **not yet published** — it becomes installable only after a maintainer dispatches
 a release action (see [`docs/release.md`](docs/release.md)). Until then, pin
 `@0.9.4` or omit the version.
@@ -89,6 +89,8 @@ Then run:
 Use `/baton:status` for the active run or the single most recent finished run. Use `/baton:history` to find a recent completed or failed run and its run directory; use `/baton:inspect` to choose one of those runs and read its bounded structured step summaries and review decision. `/baton:inspect` never opens raw output.
 
 `/baton:status` and `/baton:history` need an interactive Pi session: from a non-interactive or headless host they warn `Pi Baton commands require interactive UI.` and return without reading run state.
+
+If `.pi/baton/active-run.json` is damaged or its run manifest is missing or incomplete, `/baton:status` warns instead of reporting no run, and `/baton:start` refuses to overwrite the pointer. Repair or move `.pi/baton/active-run.json`, then use `/baton:history` to pick the run.
 
 Builtin workflows work out of the box — no agent setup required:
 
