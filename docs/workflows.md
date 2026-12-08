@@ -150,7 +150,7 @@ To customize behavior, add `.pi/agents/worker.md` or `.pi/agents/reviewer.md` in
 6. Wire transitions: linear steps use `next`; review steps use `on_accept` / `on_reject`.
 7. Run `/baton:start` to pick the workflow, then `/baton:run` to execute.
 8. Run `/baton:status` to inspect the active run, or the most recent finished run after `/baton:run` completes.
-9. Run `/baton:history` to list recent completed or failed runs when you need older terminal outcomes or run directories. `/baton:status` stays focused on the active run or the latest finished run only.
+9. Run `/baton:history` to list recent completed or failed runs when you need older terminal outcomes or run directories. It shows the 10 newest terminal runs by default and, when more exist, ends with `(N older terminal run(s) not shown; use /baton:history <count> to list more)`. Pass an optional count, e.g. `/baton:history 25`, to raise the limit (clamped to a hard cap of 20); a count below 1 or a non-numeric argument warns and lists nothing. `/baton:status` stays focused on the active run or the latest finished run only.
 10. Run `/baton:inspect` to choose a completed or failed run and read its persisted step summaries and review decision. Use `/baton:history` to find a run; use `/baton:inspect` to understand its structured step results. Inspection is read-only and does not open raw output.
 
 ## Examples

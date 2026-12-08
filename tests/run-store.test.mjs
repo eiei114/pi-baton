@@ -7,6 +7,7 @@ import test from "node:test";
 const {
   createIdleRun,
   inspectActiveRun,
+  loadTerminalRunHistory,
   inspectActiveRunPointer,
   loadActiveRun,
   loadMostRecentTerminalRun,
@@ -267,6 +268,53 @@ test("loadMostRecentTerminalRun exposes failed run with iteration-cap reason", a
     const terminal = await loadMostRecentTerminalRun(cwd);
     assert.equal(terminal?.state, "failed");
     assert.match(terminal?.failureReason ?? "", /Iteration cap \(2\) reached/);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("loadTerminalRunHistory reports the omitted count alongside runs and skippedCount", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-baton-store-history-omitted-"));
+
+  try {
+    for (let index = 0; index < 12; index += 1) {
+      const day = String(index + 1).padStart(2, "0");
+      const runId = `202608${day}000000-omit${String(index).padStart(4, "0")}`;
+      const runDir = join(cwd, ".pi", "baton", "runs", runId);
+      await mkdir(runDir, { recursive: true });
+      const manifest = {
+        id: runId,
+        state: "completed",
+        workflowId: "default-review-loop",
+        workflowName: "Default Review Loop",
+        workflowPath: runInput.workflowPath,
+        workflowSource: "builtin",
+        taskBrief: "omitted count",
+        targetDirectory: cwd,
+        entryStep: "implement",
+        currentStep: null,
+        lastStep: "review",
+        iteration: 2,
+        iterationCap: 2,
+        createdAt: `2026-08-${day}T10:00:00.000Z`,
+        updatedAt: `2026-08-${day}T12:00:00.000Z`,
+      };
+      await writeFile(getRunManifestPath(cwd, runId), `${JSON.stringify(manifest, null, 2)}\n`, "utf8");
+    }
+
+    const corruptId = "20260901000000-corrupt04";
+    await mkdir(join(cwd, ".pi", "baton", "runs", corruptId), { recursive: true });
+    await writeFile(getRunManifestPath(cwd, corruptId), "{not-json", "utf8");
+
+    const history = await loadTerminalRunHistory(cwd);
+    assert.equal(history.runs.length, 10);
+    assert.equal(history.skippedCount, 1);
+    assert.equal(history.omittedCount, 2);
+
+    const raised = await loadTerminalRunHistory(cwd, { limit: 25 });
+    assert.equal(raised.runs.length, 12);
+    assert.equal(raised.skippedCount, 1);
+    assert.equal(raised.omittedCount, 0);
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }

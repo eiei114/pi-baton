@@ -242,10 +242,23 @@ export default function (pi: ExtensionAPI) {
 
   pi.registerCommand("baton:history", {
     description: "List recent completed or failed Baton runs from persisted history",
-    handler: async (_args, ctx) => {
+    handler: async (args, ctx) => {
       if (!requireUi(ctx)) return;
 
-      const history = await loadTerminalRunHistory(ctx.cwd, { ensureDirectories: false });
+      const rawCount = (args ?? "").trim();
+      let limit: number | undefined;
+      if (rawCount) {
+        if (!/^\d+$/.test(rawCount) || Number(rawCount) < 1) {
+          ctx.ui.notify(
+            "Invalid history count. Use /baton:history <count> with a positive whole number, e.g. /baton:history 25.",
+            "warning",
+          );
+          return;
+        }
+        limit = Number(rawCount);
+      }
+
+      const history = await loadTerminalRunHistory(ctx.cwd, { limit, ensureDirectories: false });
       ctx.ui.notify(formatHistorySummary(history), "info");
     },
   });

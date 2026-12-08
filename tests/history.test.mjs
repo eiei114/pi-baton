@@ -4,8 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-const { loadTerminalRunHistory, createIdleRun, updateRunState, TERMINAL_HISTORY_MAX_SCAN } =
-  await import("../lib/run-store.ts");
+const {
+  loadTerminalRunHistory,
+  createIdleRun,
+  updateRunState,
+  TERMINAL_HISTORY_HARD_CAP,
+  TERMINAL_HISTORY_MAX_SCAN,
+} = await import("../lib/run-store.ts");
 const { formatHistorySummary, NO_TERMINAL_HISTORY_MESSAGE } = await import("../lib/status.ts");
 const { getPackageWorkflowsDir, getRunManifestPath } = await import("../lib/paths.ts");
 const { default: registerBaton } = await import("../extensions/index.ts");
@@ -38,7 +43,7 @@ async function writeManifest(cwd, manifest) {
 }
 
 test("formatHistorySummary shows empty-state guidance", () => {
-  const summary = formatHistorySummary({ runs: [], skippedCount: 0 });
+  const summary = formatHistorySummary({ runs: [], skippedCount: 0, omittedCount: 0 });
   assert.equal(summary, NO_TERMINAL_HISTORY_MESSAGE);
   assert.match(summary, /\/baton:start/);
   assert.match(summary, /\/baton:run/);
@@ -299,6 +304,182 @@ test("baton:history command notifies formatted terminal run history", async () =
     assert.match(notifications[0].message, new RegExp(`completed \\| ${created.id}`));
     assert.match(notifications[0].message, /Default Review Loop/);
     assert.match(notifications[0].message, /\.pi\/baton\/runs\//);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+async function writeTerminalRuns(cwd, count) {
+  const ids = [];
+  for (let index = 0; index < count; index += 1) {
+    const day = String(index + 1).padStart(2, "0");
+    const id = `202607${day}000000-hist${String(index).padStart(4, "0")}`;
+    await writeManifest(
+      cwd,
+      baseManifest({
+        id,
+        createdAt: `2026-07-${day}T10:00:00.000Z`,
+        updatedAt: `2026-07-${day}T12:00:00.000Z`,
+      }),
+    );
+    ids.push(id);
+  }
+  return ids;
+}
+
+test("loadTerminalRunHistory reports omitted terminal runs beyond the default limit", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-baton-history-omitted-"));
+
+  try {
+    const ids = await writeTerminalRuns(cwd, 12);
+
+    const history = await loadTerminalRunHistory(cwd);
+    assert.equal(history.runs.length, 10);
+    assert.equal(history.skippedCount, 0);
+    assert.equal(history.omittedCount, 2);
+    assert.equal(history.runs[0].id, ids[11]);
+    assert.equal(history.runs[9].id, ids[2]);
+
+    const lines = formatHistorySummary(history).split("\n");
+    assert.equal(lines.length, 11);
+    assert.equal(
+      lines[10],
+      "(2 older terminal run(s) not shown; use /baton:history <count> to list more)",
+    );
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("loadTerminalRunHistory raises the limit and clamps it to the hard cap", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-baton-history-raise-limit-"));
+
+  try {
+    const ids = await writeTerminalRuns(cwd, TERMINAL_HISTORY_HARD_CAP + 2);
+
+    const history = await loadTerminalRunHistory(cwd, { limit: 25 });
+    assert.equal(history.runs.length, TERMINAL_HISTORY_HARD_CAP);
+    assert.equal(history.omittedCount, 2);
+    assert.equal(history.runs[0].id, ids[TERMINAL_HISTORY_HARD_CAP + 1]);
+
+    const summary = formatHistorySummary(history);
+    assert.match(
+      summary,
+      /\(2 older terminal run\(s\) not shown; use \/baton:history <count> to list more\)/,
+    );
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("baton:history command reports omitted runs with the default limit", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-baton-history-cmd-omitted-"));
+  const notifications = [];
+  let handler;
+
+  registerBaton({
+    registerCommand(name, options) {
+      if (name === "baton:history") {
+        handler = options.handler;
+      }
+    },
+  });
+
+  try {
+    await writeTerminalRuns(cwd, 12);
+
+    await handler(undefined, {
+      cwd,
+      hasUI: true,
+      ui: {
+        notify(message, level) {
+          notifications.push({ message, level });
+        },
+      },
+    });
+
+    assert.equal(notifications.length, 1);
+    assert.equal(notifications[0].level, "info");
+    const lines = notifications[0].message.split("\n");
+    assert.equal(lines.length, 11);
+    assert.equal(
+      lines[10],
+      "(2 older terminal run(s) not shown; use /baton:history <count> to list more)",
+    );
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("baton:history command accepts a count argument and lists older runs", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-baton-history-cmd-count-"));
+  const notifications = [];
+  let handler;
+
+  registerBaton({
+    registerCommand(name, options) {
+      if (name === "baton:history") {
+        handler = options.handler;
+      }
+    },
+  });
+
+  try {
+    const ids = await writeTerminalRuns(cwd, 12);
+
+    await handler("25", {
+      cwd,
+      hasUI: true,
+      ui: {
+        notify(message, level) {
+          notifications.push({ message, level });
+        },
+      },
+    });
+
+    assert.equal(notifications.length, 1);
+    assert.equal(notifications[0].level, "info");
+    const lines = notifications[0].message.split("\n");
+    assert.equal(lines.length, 12);
+    assert.doesNotMatch(notifications[0].message, /older terminal run\(s\) not shown/);
+    assert.match(lines[11], new RegExp(ids[0]));
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("baton:history command warns on a malformed count without listing runs", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-baton-history-cmd-bad-count-"));
+  let handler;
+
+  registerBaton({
+    registerCommand(name, options) {
+      if (name === "baton:history") {
+        handler = options.handler;
+      }
+    },
+  });
+
+  try {
+    await writeManifest(cwd, baseManifest());
+
+    for (const arg of ["abc", "0", "-2", "1.5", "2 3"]) {
+      const notifications = [];
+      await handler(arg, {
+        cwd,
+        hasUI: true,
+        ui: {
+          notify(message, level) {
+            notifications.push({ message, level });
+          },
+        },
+      });
+
+      assert.equal(notifications.length, 1, `argument ${JSON.stringify(arg)}`);
+      assert.equal(notifications[0].level, "warning");
+      assert.match(notifications[0].message, /Invalid history count/);
+      assert.doesNotMatch(notifications[0].message, /20260620000000-abcd1234/);
+    }
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }

@@ -120,6 +120,7 @@ export const TERMINAL_HISTORY_MAX_SCAN = 200;
 export interface TerminalRunHistoryResult {
   runs: RunManifest[];
   skippedCount: number;
+  omittedCount: number;
 }
 
 export function isCompleteRunManifest(value: unknown): value is RunManifest {
@@ -179,7 +180,7 @@ export async function loadTerminalRunHistory(
   try {
     entries = await readdir(getRunsDir(cwd), { withFileTypes: true });
   } catch {
-    return { runs: [], skippedCount: 0 };
+    return { runs: [], skippedCount: 0, omittedCount: 0 };
   }
 
   const runIds = entries
@@ -220,9 +221,11 @@ export async function loadTerminalRunHistory(
 
   terminalRuns.sort(compareRunsNewestFirst);
 
+  const runs = terminalRuns.slice(0, limit);
   return {
-    runs: terminalRuns.slice(0, limit),
+    runs,
     skippedCount,
+    omittedCount: terminalRuns.length - runs.length,
   };
 }
 

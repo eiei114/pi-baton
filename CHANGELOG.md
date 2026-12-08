@@ -1,11 +1,15 @@
 # Changelog
 
-## [0.9.7] - not yet released
+## [0.10.0] - not yet released
 
-> `0.9.7` is not published on npm yet. It becomes installable only after a
+> `0.10.0` is not published on npm yet. It becomes installable only after a
 > maintainer completes a documented, maintainer-controlled release action (see
 > [`docs/release.md`](docs/release.md)); merging this version bump does not
 > publish it. Until then the newest installable version is `0.9.4`.
+
+### Added
+
+- Report older terminal runs that `/baton:history` omits: with more terminal runs than the shown limit, the listing ends with `(N older terminal run(s) not shown; use /baton:history <count> to list more)`. `/baton:history` now accepts an optional count (`/baton:history 25`) that raises the limit, clamped to the hard cap of 20; a count below 1 or a non-numeric argument warns and lists nothing. Run ordering, the skipped-run line and the empty-history message are unchanged.
 
 ### Changed
 
@@ -20,6 +24,7 @@
 - Refresh the README install section: restate the release-status snapshot as a short note dated 2026-12-04 (`0.9.4` stays the newest published version and `0.9.5` stays uninstallable until a maintainer dispatches a release action), and add the `Auto Release` badge for `.github/workflows/auto-release.yml`.
 - Bump the package version for the `/baton:new` edit-validation fix.
 - Bump the package version for the unreadable active-run pointer fix.
+- Bump the package version (minor) for the `/baton:history` optional count and omitted-run report.
 
 ### Fixed
 

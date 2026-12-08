@@ -55,7 +55,7 @@ test("formatStatusSummary reports workflow, brief, steps, state, and iteration",
 
 test("status and history summaries use the same relative run-directory format", () => {
   const statusDirectory = formatStatusSummary(manifest).match(/^run directory: (.+)$/m)?.[1];
-  const historyDirectory = formatHistorySummary({ runs: [manifest], skippedCount: 0 }).split(" | ").at(-1);
+  const historyDirectory = formatHistorySummary({ runs: [manifest], skippedCount: 0, omittedCount: 0 }).split(" | ").at(-1);
 
   assert.equal(statusDirectory, ".pi/baton/runs/20260620000000-abcd1234");
   assert.equal(historyDirectory, statusDirectory);
