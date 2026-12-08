@@ -61,6 +61,11 @@ export function formatHistorySummary(result: TerminalRunHistoryResult): string {
     for (const manifest of result.runs) {
       lines.push(formatHistoryRow(manifest));
     }
+    if (result.omittedCount > 0) {
+      lines.push(
+        `(${result.omittedCount} older terminal run(s) not shown; use /baton:history <count> to list more)`,
+      );
+    }
   }
 
   if (result.skippedCount > 0) {
