@@ -1,8 +1,8 @@
 # Changelog
 
-## [0.10.0] - not yet released
+## [0.10.1] - not yet released
 
-> `0.10.0` is not published on npm yet. It becomes installable only after a
+> `0.10.1` is not published on npm yet. It becomes installable only after a
 > maintainer completes a documented, maintainer-controlled release action (see
 > [`docs/release.md`](docs/release.md)); merging this version bump does not
 > publish it. Until then the newest installable version is `0.9.4`.
@@ -13,6 +13,7 @@
 
 ### Changed
 
+- Bound and single-line the free-text fields of the `/baton:status` notice: `task brief` and `failure` now render through the same control-character-collapsing, code-point-safe text bound `/baton:inspect` uses (extracted to `lib/bounded-text.ts`), cut at 300 code points with a trailing `…`. A multi-paragraph brief or a multi-line step failure no longer breaks the one-field-per-line layout or pushes `run state`, `iteration count` and `run directory` out of the notice, and a cut value never splits a surrogate pair. `/baton:history` rows apply the same bound to the workflow name and last step. Briefs and reasons that fit render exactly as before, and the run manifest keeps the full task brief on disk.
 - Guard `/baton:status` and `/baton:history` with the same interactive-UI check as the other Baton commands: in a non-interactive session they now warn `Pi Baton commands require interactive UI.` and return before reading run state, instead of attempting a notification without the guard.
 - Move the Pi SDK development/test pins to the 1.7.0 wave, re-verify the extension in the actual Pi 1.7.0 host (all six commands registered and handled, no unhandled or extension load errors), and align `docs/pi-sdk-compatibility.md` and the captured `docs/verification/pi-sdk-smoke.json` with that wave; public peer ranges remain unchanged. The wave's only breaking change — removed install telemetry (`/api/report-install`, the `enableInstallTelemetry` setting, `PI_TELEMETRY`) — touches no Baton surface.
 - Audit the render contract (`render()` returns `readonly string[]`, `Container` caches its child array; introduced in 1.6.0 and unchanged in 1.7.0) against the progress widget: Baton builds a fresh line array per update and never mutates a rendered array, and tests now lock that in.
@@ -25,6 +26,7 @@
 - Bump the package version for the `/baton:new` edit-validation fix.
 - Bump the package version for the unreadable active-run pointer fix.
 - Bump the package version (minor) for the `/baton:history` optional count and omitted-run report.
+- Bump the package version for the bounded `/baton:status` notice text.
 
 ### Fixed
 
