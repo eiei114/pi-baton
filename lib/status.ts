@@ -1,6 +1,14 @@
+import { boundedSingleLineText } from "./bounded-text.ts";
 import type { TerminalRunHistoryResult } from "./run-store.ts";
 import { isTerminalRunState } from "./run-state.ts";
 import type { RunManifest } from "./types.ts";
+
+/**
+ * Code points kept per free-text notice field (`task brief`, `failure`, history workflow
+ * name and last step). A cut value ends with `…`, so a bounded field renders at most
+ * `STATUS_MAX_TEXT_CODE_POINTS + 1` code points.
+ */
+export const STATUS_MAX_TEXT_CODE_POINTS = 300;
 
 export function formatStatusSummary(manifest: RunManifest): string {
   const lines: string[] = [];
@@ -11,7 +19,7 @@ export function formatStatusSummary(manifest: RunManifest): string {
 
   lines.push(
     `workflow: ${manifest.workflowName}`,
-    `task brief: ${manifest.taskBrief}`,
+    `task brief: ${boundedNoticeText(manifest.taskBrief)}`,
     `last step: ${manifest.lastStep ?? "(none)"}`,
     `current step: ${manifest.currentStep ?? "(none)"}`,
     `run state: ${manifest.state}`,
@@ -20,7 +28,7 @@ export function formatStatusSummary(manifest: RunManifest): string {
   );
 
   if (manifest.failureReason) {
-    lines.push(`failure: ${manifest.failureReason}`);
+    lines.push(`failure: ${boundedNoticeText(manifest.failureReason)}`);
   }
 
   return lines.join("\n");
@@ -39,12 +47,18 @@ function formatRelativeRunDirectory(runId: string): string {
   return `.pi/baton/runs/${runId}`.replace(/\\/g, "/");
 }
 
+/** Renders a manifest free-text field as one bounded line, marked with `…` when cut. */
+function boundedNoticeText(value: string): string {
+  const bounded = boundedSingleLineText(value, STATUS_MAX_TEXT_CODE_POINTS);
+  return bounded.truncated ? `${bounded.text}…` : bounded.text;
+}
+
 function formatHistoryRow(manifest: RunManifest): string {
-  const lastStep = manifest.lastStep ?? "(none)";
+  const lastStep = boundedNoticeText(manifest.lastStep ?? "(none)");
   return [
     manifest.state,
     manifest.id,
-    manifest.workflowName,
+    boundedNoticeText(manifest.workflowName),
     `last: ${lastStep}`,
     `iter: ${manifest.iteration}`,
     `updated: ${manifest.updatedAt}`,

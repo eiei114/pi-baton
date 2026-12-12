@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-const { formatHistorySummary, formatStatusSummary, NO_ACTIVE_RUN_MESSAGE } = await import("../lib/status.ts");
+const { formatHistorySummary, formatStatusSummary, NO_ACTIVE_RUN_MESSAGE, STATUS_MAX_TEXT_CODE_POINTS } = await import("../lib/status.ts");
 const { runContinuous } = await import("../lib/run-engine.ts");
 const { createIdleRun, loadMostRecentTerminalRun, updateRunState } = await import("../lib/run-store.ts");
 const { getPackageWorkflowsDir } = await import("../lib/paths.ts");
@@ -132,6 +132,120 @@ test("formatStatusSummary surfaces non-iteration-cap failure reasons", () => {
 
   assert.match(contractFailure, /failure: Review reject requires non-empty findings/);
   assert.doesNotMatch(contractFailure, /Iteration cap/);
+});
+
+test("formatStatusSummary keeps short briefs and failure reasons byte-identical", () => {
+  const summary = formatStatusSummary({
+    ...manifest,
+    lastStep: "implement",
+    iteration: 1,
+    failureReason: "Iteration cap (2) reached",
+  });
+
+  assert.deepEqual(summary.split("\n"), [
+    "workflow: Default Review Loop",
+    "task brief: Ship start/status commands",
+    "last step: implement",
+    "current step: implement",
+    "run state: idle",
+    "iteration count: 1",
+    "run directory: .pi/baton/runs/20260620000000-abcd1234",
+    "failure: Iteration cap (2) reached",
+  ]);
+});
+
+test("formatStatusSummary renders a multi-line brief as one line", () => {
+  const lines = formatStatusSummary({
+    ...manifest,
+    taskBrief: "Ship status.\n\nSecond paragraph\twith\ttabs and \u0007 a control character.",
+  }).split("\n");
+
+  assert.equal(lines[1], "task brief: Ship status. Second paragraph with tabs and a control character.");
+  assert.deepEqual(lines.slice(2), [
+    "last step: (none)",
+    "current step: implement",
+    "run state: idle",
+    "iteration count: 0",
+    "run directory: .pi/baton/runs/20260620000000-abcd1234",
+  ]);
+});
+
+test("formatStatusSummary renders a multi-line failure reason as one line", () => {
+  const summary = formatStatusSummary({
+    ...manifest,
+    state: "failed",
+    failureReason: "Step review failed\n    at runStep (lib/run-engine.ts:120:11)\nError: model refused",
+  });
+
+  assert.equal(summary.match(/^failure: /gm)?.length, 1);
+  assert.equal(
+    summary.split("\n").at(-1),
+    "failure: Step review failed at runStep (lib/run-engine.ts:120:11) Error: model refused",
+  );
+});
+
+test("formatStatusSummary cuts an over-limit brief and keeps the other fields on their own lines", () => {
+  const lines = formatStatusSummary({
+    ...manifest,
+    taskBrief: "a".repeat(STATUS_MAX_TEXT_CODE_POINTS + 50),
+  }).split("\n");
+
+  assert.equal(lines[1], `task brief: ${"a".repeat(STATUS_MAX_TEXT_CODE_POINTS)}…`);
+  assert.deepEqual(lines.slice(2), [
+    "last step: (none)",
+    "current step: implement",
+    "run state: idle",
+    "iteration count: 0",
+    "run directory: .pi/baton/runs/20260620000000-abcd1234",
+  ]);
+});
+
+test("formatStatusSummary cuts an over-limit failure reason with an ellipsis", () => {
+  const summary = formatStatusSummary({
+    ...manifest,
+    state: "failed",
+    failureReason: "b".repeat(STATUS_MAX_TEXT_CODE_POINTS + 50),
+  });
+
+  assert.equal(summary.split("\n").at(-1), `failure: ${"b".repeat(STATUS_MAX_TEXT_CODE_POINTS)}…`);
+});
+
+test("formatStatusSummary never splits a surrogate pair at the brief limit", () => {
+  const emoji = "\uD83D\uDE00";
+  const summary = formatStatusSummary({
+    ...manifest,
+    taskBrief: emoji.repeat(STATUS_MAX_TEXT_CODE_POINTS + 1),
+  });
+  const briefLine = summary.split("\n").find((line) => line.startsWith("task brief: "));
+
+  assert.ok(briefLine);
+  const body = briefLine.slice("task brief: ".length);
+  assert.equal(body, `${emoji.repeat(STATUS_MAX_TEXT_CODE_POINTS)}…`);
+  assert.equal(Array.from(body).length, STATUS_MAX_TEXT_CODE_POINTS + 1);
+  // A split pair would leave a lone surrogate, which is not valid well-formed Unicode.
+  assert.doesNotMatch(body, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/);
+});
+
+test("formatHistorySummary bounds an over-long workflow name and last step", () => {
+  const row = formatHistorySummary({
+    runs: [
+      {
+        ...manifest,
+        state: "completed",
+        workflowName: "w".repeat(STATUS_MAX_TEXT_CODE_POINTS + 20),
+        lastStep: "s".repeat(STATUS_MAX_TEXT_CODE_POINTS + 20),
+      },
+    ],
+    skippedCount: 0,
+    omittedCount: 0,
+  });
+  const fields = row.split(" | ");
+
+  assert.equal(row.split("\n").length, 1);
+  assert.equal(fields.length, 7);
+  assert.equal(fields[2], `${"w".repeat(STATUS_MAX_TEXT_CODE_POINTS)}…`);
+  assert.equal(fields[3], `last: ${"s".repeat(STATUS_MAX_TEXT_CODE_POINTS)}…`);
+  assert.equal(fields[6], ".pi/baton/runs/20260620000000-abcd1234");
 });
 
 test("loadMostRecentTerminalRun exposes the latest completed or failed run", async () => {
