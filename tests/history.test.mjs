@@ -360,12 +360,92 @@ test("loadTerminalRunHistory raises the limit and clamps it to the hard cap", as
     const history = await loadTerminalRunHistory(cwd, { limit: 25 });
     assert.equal(history.runs.length, TERMINAL_HISTORY_HARD_CAP);
     assert.equal(history.omittedCount, 2);
+    assert.equal(history.effectiveLimit, TERMINAL_HISTORY_HARD_CAP);
+    assert.equal(history.scanCapped, false);
     assert.equal(history.runs[0].id, ids[TERMINAL_HISTORY_HARD_CAP + 1]);
 
     const summary = formatHistorySummary(history);
     assert.match(
       summary,
-      /\(2 older terminal run\(s\) not shown; use \/baton:history <count> to list more\)/,
+      new RegExp(
+        `\\(2 older terminal run\\(s\\) not shown; /baton:history lists at most ${TERMINAL_HISTORY_HARD_CAP}\\)`,
+      ),
+    );
+    assert.doesNotMatch(summary, /use \/baton:history <count> to list more/);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("baton:history command states the hard cap instead of inviting a bigger count", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-baton-history-cmd-clamped-"));
+  const notifications = [];
+  let handler;
+
+  registerBaton({
+    registerCommand(name, options) {
+      if (name === "baton:history") {
+        handler = options.handler;
+      }
+    },
+  });
+
+  try {
+    await writeTerminalRuns(cwd, TERMINAL_HISTORY_HARD_CAP + 2);
+
+    await handler("500", {
+      cwd,
+      hasUI: true,
+      ui: {
+        notify(message, level) {
+          notifications.push({ message, level });
+        },
+      },
+    });
+
+    assert.equal(notifications.length, 1);
+    assert.equal(notifications[0].level, "info");
+    const lines = notifications[0].message.split("\n");
+    assert.equal(lines.length, TERMINAL_HISTORY_HARD_CAP + 1);
+    assert.equal(
+      lines[TERMINAL_HISTORY_HARD_CAP],
+      `(2 older terminal run(s) not shown; /baton:history lists at most ${TERMINAL_HISTORY_HARD_CAP})`,
+    );
+    assert.doesNotMatch(notifications[0].message, /use \/baton:history <count> to list more/);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("loadTerminalRunHistory reports the scan cap once alongside a plain omitted count", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-baton-history-scan-cap-note-"));
+
+  try {
+    const runsDir = join(cwd, ".pi", "baton", "runs");
+    await mkdir(runsDir, { recursive: true });
+    for (let index = 0; index < TERMINAL_HISTORY_MAX_SCAN; index += 1) {
+      const suffix = String(index).padStart(4, "0");
+      await mkdir(join(runsDir, `20200101000000-pad${suffix}`), { recursive: true });
+    }
+    await writeTerminalRuns(cwd, 12);
+
+    const history = await loadTerminalRunHistory(cwd);
+    assert.equal(history.runs.length, 10);
+    assert.equal(history.omittedCount, 2);
+    assert.equal(history.effectiveLimit, 10);
+    assert.equal(history.scanCapped, true);
+
+    const lines = formatHistorySummary(history).split("\n");
+    const scanNotes = lines.filter((line) => line.includes("the history scan stopped"));
+    assert.equal(scanNotes.length, 1);
+    assert.equal(
+      scanNotes[0],
+      `(the history scan stopped after ${TERMINAL_HISTORY_MAX_SCAN} run directories, so even older runs are not counted)`,
+    );
+    assert.ok(
+      lines.includes(
+        "(2 older terminal run(s) not shown; use /baton:history <count> to list more)",
+      ),
     );
   } finally {
     await rm(cwd, { recursive: true, force: true });

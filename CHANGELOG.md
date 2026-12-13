@@ -1,15 +1,15 @@
 # Changelog
 
-## [0.10.1] - not yet released
+## [0.10.2] - not yet released
 
-> `0.10.1` is not published on npm yet. It becomes installable only after a
+> `0.10.2` is not published on npm yet. It becomes installable only after a
 > maintainer completes a documented, maintainer-controlled release action (see
 > [`docs/release.md`](docs/release.md)); merging this version bump does not
 > publish it. Until then the newest installable version is `0.9.4`.
 
 ### Added
 
-- Report older terminal runs that `/baton:history` omits: with more terminal runs than the shown limit, the listing ends with `(N older terminal run(s) not shown; use /baton:history <count> to list more)`. `/baton:history` now accepts an optional count (`/baton:history 25`) that raises the limit, clamped to the hard cap of 20; a count below 1 or a non-numeric argument warns and lists nothing. Run ordering, the skipped-run line and the empty-history message are unchanged.
+- Report older terminal runs that `/baton:history` omits: with more terminal runs than the shown limit, the listing ends with `(N older terminal run(s) not shown; use /baton:history <count> to list more)`. `/baton:history` now accepts an optional count (`/baton:history 25`) that raises the limit, clamped to the hard cap of 20; a count below 1 or a non-numeric argument warns and lists nothing. When the effective limit is already the hard cap, the line states the cap instead — `(N older terminal run(s) not shown; /baton:history lists at most 20)` — so it never invites a count that cannot list more. When more than 200 run directories exist, one extra line reports that the history scan stopped after 200 run directories and even older runs are not counted. Run ordering, the skipped-run line and the empty-history message are unchanged.
 
 ### Changed
 
@@ -27,6 +27,7 @@
 - Bump the package version for the unreadable active-run pointer fix.
 - Bump the package version (minor) for the `/baton:history` optional count and omitted-run report.
 - Bump the package version for the bounded `/baton:status` notice text.
+- Bump the package version for the honest `/baton:history` limit reporting.
 
 ### Fixed
 

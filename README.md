@@ -43,8 +43,8 @@ Pin a specific version when you want reproducible installs:
 pi install npm:pi-baton@0.9.4
 ```
 
-Release status snapshot as of 2026-12-12: `0.9.4` is the newest version published
-on npm. `0.10.1` is prepared in [`CHANGELOG.md`](CHANGELOG.md) but is
+Release status snapshot as of 2026-12-13: `0.9.4` is the newest version published
+on npm. `0.10.2` is prepared in [`CHANGELOG.md`](CHANGELOG.md) but is
 **not yet published** — it becomes installable only after a maintainer dispatches
 a release action (see [`docs/release.md`](docs/release.md)). Until then, pin
 `@0.9.4` or omit the version.
@@ -90,7 +90,7 @@ Use `/baton:status` for the active run or the single most recent finished run. U
 
 `/baton:status` keeps one field per line: the task brief and the failure reason are collapsed to a single line and cut at 300 code points with a trailing `…`, so a long brief or a multi-line step failure cannot push `run state`, `iteration count` and `run directory` out of the notice. `/baton:history` rows bound the workflow name and last step the same way. The run manifest keeps the full task brief on disk.
 
-`/baton:history` shows the 10 newest terminal runs by default. When older terminal runs exist beyond that limit, it adds one line — `(N older terminal run(s) not shown; use /baton:history <count> to list more)` — so the newest ten are never presented as the whole history. Pass an optional count, e.g. `/baton:history 25`, to list more runs (clamped to a hard cap of 20). A count below 1 or a non-numeric argument warns and lists nothing.
+`/baton:history` shows the 10 newest terminal runs by default. When older terminal runs exist beyond that limit, it adds one line — `(N older terminal run(s) not shown; use /baton:history <count> to list more)` — so the newest ten are never presented as the whole history. Pass an optional count, e.g. `/baton:history 25`, to list more runs (clamped to a hard cap of 20). Once the effective limit is the hard cap, the line states the cap instead — `(N older terminal run(s) not shown; /baton:history lists at most 20)` — because a bigger count cannot list more. When more than 200 run directories exist, one extra line notes that the history scan stopped after 200 run directories, so even older runs are not counted. A count below 1 or a non-numeric argument warns and lists nothing.
 
 `/baton:status` and `/baton:history` need an interactive Pi session: from a non-interactive or headless host they warn `Pi Baton commands require interactive UI.` and return without reading run state.
 

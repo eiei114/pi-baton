@@ -1,5 +1,9 @@
 import { boundedSingleLineText } from "./bounded-text.ts";
-import type { TerminalRunHistoryResult } from "./run-store.ts";
+import {
+  TERMINAL_HISTORY_HARD_CAP,
+  TERMINAL_HISTORY_MAX_SCAN,
+  type TerminalRunHistoryResult,
+} from "./run-store.ts";
 import { isTerminalRunState } from "./run-state.ts";
 import type { RunManifest } from "./types.ts";
 
@@ -76,10 +80,18 @@ export function formatHistorySummary(result: TerminalRunHistoryResult): string {
       lines.push(formatHistoryRow(manifest));
     }
     if (result.omittedCount > 0) {
-      lines.push(
-        `(${result.omittedCount} older terminal run(s) not shown; use /baton:history <count> to list more)`,
-      );
+      const guidance =
+        result.effectiveLimit >= TERMINAL_HISTORY_HARD_CAP
+          ? `/baton:history lists at most ${TERMINAL_HISTORY_HARD_CAP}`
+          : "use /baton:history <count> to list more";
+      lines.push(`(${result.omittedCount} older terminal run(s) not shown; ${guidance})`);
     }
+  }
+
+  if (result.scanCapped) {
+    lines.push(
+      `(the history scan stopped after ${TERMINAL_HISTORY_MAX_SCAN} run directories, so even older runs are not counted)`,
+    );
   }
 
   if (result.skippedCount > 0) {
