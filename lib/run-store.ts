@@ -121,6 +121,8 @@ export interface TerminalRunHistoryResult {
   runs: RunManifest[];
   skippedCount: number;
   omittedCount: number;
+  effectiveLimit: number;
+  scanCapped: boolean;
 }
 
 export function isCompleteRunManifest(value: unknown): value is RunManifest {
@@ -180,14 +182,15 @@ export async function loadTerminalRunHistory(
   try {
     entries = await readdir(getRunsDir(cwd), { withFileTypes: true });
   } catch {
-    return { runs: [], skippedCount: 0, omittedCount: 0 };
+    return { runs: [], skippedCount: 0, omittedCount: 0, effectiveLimit: limit, scanCapped: false };
   }
 
-  const runIds = entries
+  const directoryIds = entries
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
-    .sort(compareRunIdsNewestFirst)
-    .slice(0, TERMINAL_HISTORY_MAX_SCAN);
+    .sort(compareRunIdsNewestFirst);
+  const scanCapped = directoryIds.length > TERMINAL_HISTORY_MAX_SCAN;
+  const runIds = directoryIds.slice(0, TERMINAL_HISTORY_MAX_SCAN);
 
   const scanResults = await Promise.all(
     runIds.map(async (runId) => {
@@ -226,6 +229,8 @@ export async function loadTerminalRunHistory(
     runs,
     skippedCount,
     omittedCount: terminalRuns.length - runs.length,
+    effectiveLimit: limit,
+    scanCapped,
   };
 }
 
