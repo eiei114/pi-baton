@@ -53,7 +53,8 @@ export function sliceCodePoints(value: string, max: number): string {
   return value;
 }
 
-function isSurrogatePairAt(value: string, index: number): boolean {
+/** True when a surrogate pair starts at `index`, so a cut after `index` would split it. */
+export function isSurrogatePairAt(value: string, index: number): boolean {
   const high = value.charCodeAt(index);
   if (high < 0xd800 || high > 0xdbff || index + 1 >= value.length) return false;
   const low = value.charCodeAt(index + 1);

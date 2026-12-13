@@ -42,6 +42,79 @@ test("buildRunWidgetLines shows current step while running", async () => {
   assert.match(lines.join("\n"), /brief: Add a progress widget/);
 });
 
+const EMOJI = "\uD83D\uDE00";
+// A split pair would leave a lone surrogate, which is not valid well-formed Unicode.
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+function widgetValue(lines, prefix) {
+  const line = lines.find((entry) => entry.startsWith(prefix));
+  assert.ok(line, `expected a widget line starting with ${prefix}`);
+  return line.slice(prefix.length);
+}
+
+function stepDoneLines({ taskBrief = manifest.taskBrief, summary = "Step accepted" } = {}) {
+  return widget.buildRunWidgetLines({
+    phase: "step-done",
+    manifest: { ...manifest, taskBrief },
+    workflow: { steps: {} },
+    stepName: "implement",
+    step: { agent: "worker", kind: "linear" },
+    envelope: { summary },
+  });
+}
+
+test("buildRunWidgetLines drops a whole emoji when the brief cut lands inside it", () => {
+  const brief = widgetValue(
+    stepDoneLines({ taskBrief: `${"a".repeat(68)}${EMOJI}${"b".repeat(10)}` }),
+    "brief: ",
+  );
+
+  assert.equal(brief, `${"a".repeat(68)}...`);
+  assert.ok(brief.length <= 72, `the cut line must fit the 72 code unit limit, got ${brief.length}`);
+  assert.doesNotMatch(brief, LONE_SURROGATE);
+});
+
+test("buildRunWidgetLines drops a whole emoji when the summary cut lands inside it", () => {
+  const summary = widgetValue(
+    stepDoneLines({ summary: `${"a".repeat(92)}${EMOJI}${"b".repeat(10)}` }),
+    "summary: ",
+  );
+
+  assert.equal(summary, `${"a".repeat(92)}...`);
+  assert.ok(summary.length <= 96, `the cut line must fit the 96 code unit limit, got ${summary.length}`);
+  assert.doesNotMatch(summary, LONE_SURROGATE);
+});
+
+test("buildRunWidgetLines drops a whole emoji when the failure reason cut lands inside it", () => {
+  const lines = widget.buildRunWidgetLines({
+    phase: "run-end",
+    manifest,
+    workflow: { steps: {} },
+    result: {
+      state: "failed",
+      lastStep: "implement",
+      failureReason: `${"a".repeat(92)}${EMOJI}${"b".repeat(10)}`,
+    },
+  });
+  const failure = widgetValue(lines, "failure: ");
+
+  assert.equal(failure, `${"a".repeat(92)}...`);
+  assert.ok(failure.length <= 96, `the cut line must fit the 96 code unit limit, got ${failure.length}`);
+  assert.doesNotMatch(failure, LONE_SURROGATE);
+});
+
+test("buildRunWidgetLines truncates short and non-astral text exactly as before", () => {
+  assert.equal(widgetValue(stepDoneLines({ taskBrief: "  short    brief  " }), "brief: "), "short brief");
+
+  const brief = widgetValue(stepDoneLines({ taskBrief: "b".repeat(80) }), "brief: ");
+  assert.equal(brief, `${"b".repeat(69)}...`);
+  assert.equal(brief.length, 72);
+
+  const summary = widgetValue(stepDoneLines({ summary: "c".repeat(100) }), "summary: ");
+  assert.equal(summary, `${"c".repeat(93)}...`);
+  assert.equal(summary.length, 96);
+});
+
 test("buildRunStatusText reflects active step", () => {
   const status = widget.buildRunStatusText({
     phase: "step-start",

@@ -1,3 +1,4 @@
+import { isSurrogatePairAt } from "./bounded-text.ts";
 import type { RunManifest, StructuredStepEnvelope, WorkflowDefinition, WorkflowStep } from "./types.ts";
 import type { RunResultSummary } from "./run-engine.ts";
 
@@ -13,10 +14,15 @@ export interface RunProgressUpdate {
   result?: RunResultSummary;
 }
 
+/** Cuts a trimmed single line to at most `max` UTF-16 code units, ending with `...` when cut. */
 function truncate(text: string, max = 72): string {
   const trimmed = text.trim().replace(/\s+/g, " ");
   if (trimmed.length <= max) return trimmed;
-  return `${trimmed.slice(0, max - 3)}...`;
+  let end = max - 3;
+  // A code-unit cut can land between the two units of a surrogate pair; step back so the
+  // pair is dropped whole instead of handing the renderer a lone high surrogate.
+  if (end > 0 && isSurrogatePairAt(trimmed, end - 1)) end -= 1;
+  return `${trimmed.slice(0, end)}...`;
 }
 
 function stepLabel(stepName: string, step?: WorkflowStep): string {
