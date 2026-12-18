@@ -5,7 +5,12 @@ import type { FileHandle } from "node:fs/promises";
 import { join } from "node:path";
 import { boundedSingleLineText, codePointLength, sliceCodePoints, type BoundedText } from "./bounded-text.ts";
 import { getRunManifestPath, getRunStepsDir } from "./paths.ts";
-import { isCompleteRunManifest } from "./run-store.ts";
+import {
+  TERMINAL_HISTORY_HARD_CAP,
+  TERMINAL_HISTORY_MAX_SCAN,
+  isCompleteRunManifest,
+  type TerminalRunHistoryResult,
+} from "./run-store.ts";
 import { isTerminalRunState } from "./run-state.ts";
 import type { RunManifest, ReviewJudgment } from "./types.ts";
 
@@ -386,4 +391,43 @@ export function formatRunInspectionChoice(manifest: RunManifest, index: number):
   const updatedAt = normalizeText(manifest.updatedAt).text;
   const runId = normalizeText(manifest.id).text;
   return `${index + 1}. ${state} | ${workflow} | updated: ${updatedAt} | run: ${runId}`;
+}
+
+const INSPECT_CHOOSER_LABEL = "Choose a completed or failed run";
+
+export const INSPECT_CHOOSER_PROMPT = `${INSPECT_CHOOSER_LABEL}:`;
+
+/**
+ * Chooser prompt for `/baton:inspect`. It reads exactly as before while every terminal run the
+ * store counted is offered, and names the bound once runs are out of reach.
+ */
+export function formatInspectChooserPrompt(history: TerminalRunHistoryResult): string {
+  const notes: string[] = [];
+
+  if (history.omittedCount > 0) {
+    notes.push(`newest ${history.runs.length} of ${history.runs.length + history.omittedCount}`);
+    notes.push(
+      history.effectiveLimit >= TERMINAL_HISTORY_HARD_CAP
+        ? `/baton:inspect lists at most ${TERMINAL_HISTORY_HARD_CAP}`
+        : "use /baton:inspect <count> to list more",
+    );
+  }
+  if (history.scanCapped) {
+    notes.push(`the scan stopped after ${TERMINAL_HISTORY_MAX_SCAN} run directories`);
+  }
+  if (history.skippedCount > 0) {
+    notes.push(`${history.skippedCount} run(s) skipped: unreadable or incomplete manifest`);
+  }
+
+  if (notes.length === 0) return INSPECT_CHOOSER_PROMPT;
+  return `${INSPECT_CHOOSER_LABEL} (${notes.join("; ")}):`;
+}
+
+/** States the hard-cap clamp for an explicit `/baton:inspect <count>`, or `null` when none applied. */
+export function formatInspectCountClampNotice(
+  requestedCount: number,
+  effectiveLimit: number,
+): string | null {
+  if (effectiveLimit >= requestedCount) return null;
+  return `Requested count ${requestedCount} exceeds the cap: /baton:inspect lists at most ${TERMINAL_HISTORY_HARD_CAP}.`;
 }
