@@ -12,9 +12,17 @@ const {
   INSPECTION_MAX_STEP_FILES,
   INSPECTION_MAX_STEP_FILE_BYTES,
   INSPECTION_MAX_TEXT_CODE_POINTS,
+  INSPECT_CHOOSER_PROMPT,
+  formatInspectChooserPrompt,
+  formatInspectCountClampNotice,
   formatRunInspection,
   inspectSelectedRun,
 } = await import("../lib/run-inspection.ts");
+const {
+  TERMINAL_HISTORY_DEFAULT_LIMIT,
+  TERMINAL_HISTORY_HARD_CAP,
+  TERMINAL_HISTORY_MAX_SCAN,
+} = await import("../lib/run-store.ts");
 const { getRunManifestPath, getRunOutputsDir, getRunStepsDir } = await import("../lib/paths.ts");
 
 const handlers = new Map();
@@ -202,6 +210,60 @@ test("/baton:inspect follows the UI guard", async () => {
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
+});
+
+test("the inspect chooser prompt names the bound and stays plain when nothing is withheld", () => {
+  const history = (overrides = {}) => ({
+    runs: [],
+    skippedCount: 0,
+    omittedCount: 0,
+    effectiveLimit: TERMINAL_HISTORY_DEFAULT_LIMIT,
+    scanCapped: false,
+    ...overrides,
+  });
+
+  assert.equal(INSPECT_CHOOSER_PROMPT, "Choose a completed or failed run:");
+  assert.equal(formatInspectChooserPrompt(history()), INSPECT_CHOOSER_PROMPT);
+  assert.equal(
+    formatInspectChooserPrompt(history({ runs: new Array(3) })),
+    INSPECT_CHOOSER_PROMPT,
+  );
+
+  assert.equal(
+    formatInspectChooserPrompt(history({ runs: new Array(10), omittedCount: 2 })),
+    "Choose a completed or failed run (newest 10 of 12; use /baton:inspect <count> to list more):",
+  );
+
+  assert.equal(
+    formatInspectChooserPrompt(
+      history({
+        runs: new Array(TERMINAL_HISTORY_HARD_CAP),
+        omittedCount: 14,
+        effectiveLimit: TERMINAL_HISTORY_HARD_CAP,
+        scanCapped: true,
+        skippedCount: TERMINAL_HISTORY_MAX_SCAN,
+      }),
+    ),
+    `Choose a completed or failed run (newest ${TERMINAL_HISTORY_HARD_CAP} of 34; /baton:inspect lists at most ${TERMINAL_HISTORY_HARD_CAP}; the scan stopped after ${TERMINAL_HISTORY_MAX_SCAN} run directories; ${TERMINAL_HISTORY_MAX_SCAN} run(s) skipped: unreadable or incomplete manifest):`,
+  );
+
+  // An unreadable run directory is withheld from the chooser even when no terminal run is omitted.
+  assert.equal(
+    formatInspectChooserPrompt(history({ runs: new Array(2), skippedCount: 1 })),
+    "Choose a completed or failed run (1 run(s) skipped: unreadable or incomplete manifest):",
+  );
+});
+
+test("the inspect count clamp is stated with the history summary's cap wording", () => {
+  assert.equal(
+    formatInspectCountClampNotice(30, TERMINAL_HISTORY_HARD_CAP),
+    `Requested count 30 exceeds the cap: /baton:inspect lists at most ${TERMINAL_HISTORY_HARD_CAP}.`,
+  );
+  assert.equal(
+    formatInspectCountClampNotice(TERMINAL_HISTORY_HARD_CAP, TERMINAL_HISTORY_HARD_CAP),
+    null,
+  );
+  assert.equal(formatInspectCountClampNotice(5, 5), null);
 });
 
 test("inspection rejects symlinked steps directories and step entries", async () => {

@@ -5,8 +5,8 @@ import { join } from "node:path";
 import test from "node:test";
 
 const { default: registerBaton } = await import("../extensions/index.ts");
-const { createIdleRun, loadActiveRun, updateRunState } = await import("../lib/run-store.ts");
-const { getActiveRunPointerPath, getPackageWorkflowsDir, getRunManifestPath, getRunsDir, getWorkflowsDir } = await import("../lib/paths.ts");
+const { TERMINAL_HISTORY_HARD_CAP, createIdleRun, loadActiveRun, updateRunState } = await import("../lib/run-store.ts");
+const { getActiveRunPointerPath, getPackageWorkflowsDir, getRunManifestPath, getRunStepsDir, getRunsDir, getWorkflowsDir } = await import("../lib/paths.ts");
 const { NO_ACTIVE_RUN_MESSAGE, UNREADABLE_ACTIVE_RUN_MESSAGE } = await import("../lib/status.ts");
 const { parseWorkflowDocument } = await import("../lib/workflow-schema.ts");
 
@@ -650,6 +650,190 @@ test("baton:run shows no-active-run message when idle run is missing", async () 
     await handlers.get("baton:run")(undefined, createCtx(cwd, ui));
     const message = ui.notifications.find((entry) => entry.message === NO_ACTIVE_RUN_MESSAGE);
     assert.ok(message);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+/** Mock UI that records every chooser label and choice list, and picks `pick(choices)` or the first row. */
+function createInspectUi({ pick, cancel = false } = {}) {
+  const ui = createMockUi();
+  const selectCalls = [];
+  ui.select = async (label, choices) => {
+    selectCalls.push({ label, choices });
+    if (cancel) return undefined;
+    return pick?.(choices) ?? choices[0];
+  };
+  return { ui, selectCalls };
+}
+
+/** Writes `count` terminal runs, oldest first, so the newest run is `ids[count - 1]`. */
+async function writeTerminalRunsForInspect(cwd, count) {
+  const ids = [];
+  for (let index = 0; index < count; index += 1) {
+    const sequence = String(index).padStart(6, "0");
+    const id = `20260801${sequence}-inspect${sequence}`;
+    const timestamp = new Date(Date.UTC(2026, 7, 1, 0, index)).toISOString();
+    await mkdir(join(cwd, ".pi", "baton", "runs", id), { recursive: true });
+    await writeFile(
+      getRunManifestPath(cwd, id),
+      `${JSON.stringify({
+        id,
+        state: index % 2 === 0 ? "completed" : "failed",
+        workflowId: "default-review-loop",
+        workflowName: `Inspect Workflow ${index}`,
+        workflowPath: "ignored",
+        workflowSource: "builtin",
+        taskBrief: `Inspect brief ${index}`,
+        targetDirectory: cwd,
+        entryStep: "implement",
+        currentStep: null,
+        lastStep: "review",
+        iteration: 1,
+        iterationCap: 2,
+        createdAt: timestamp,
+        updatedAt: timestamp,
+      }, null, 2)}\n`,
+      "utf8",
+    );
+    ids.push(id);
+  }
+  return ids;
+}
+
+async function writeStepSummary(cwd, runId, summary) {
+  const stepsDir = getRunStepsDir(cwd, runId);
+  await mkdir(stepsDir, { recursive: true });
+  await writeFile(
+    join(stepsDir, "one.json"),
+    `${JSON.stringify({
+      stepName: "implement",
+      iteration: 1,
+      agent: "worker",
+      startedAt: "2026-08-01T00:00:01.000Z",
+      finishedAt: "2026-08-01T00:00:02.000Z",
+      envelope: { summary, rawOutputPath: "" },
+      exitCode: 0,
+    }, null, 2)}\n`,
+    "utf8",
+  );
+}
+
+test("baton:inspect keeps the plain prompt and inspects the chosen run when nothing is omitted", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-baton-cmd-inspect-plain-"));
+  const { ui, selectCalls } = createInspectUi();
+
+  try {
+    const ids = await writeTerminalRunsForInspect(cwd, 4);
+    await writeStepSummary(cwd, ids[3], "newest run summary");
+
+    await handlers.get("baton:inspect")(undefined, createCtx(cwd, ui));
+
+    assert.equal(selectCalls.length, 1);
+    assert.equal(selectCalls[0].label, "Choose a completed or failed run:");
+    assert.equal(selectCalls[0].choices.length, 4);
+    assert.match(selectCalls[0].choices[0], new RegExp(`run: ${ids[3]}`));
+    assert.equal(ui.notifications.length, 1);
+    assert.equal(ui.notifications[0].level, "info");
+    assert.match(ui.notifications[0].message, new RegExp(`Step summaries for run ${ids[3]}:`));
+    assert.match(ui.notifications[0].message, /newest run summary/);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("baton:inspect states how many older runs the default count leaves out", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-baton-cmd-inspect-bounded-"));
+  const { ui, selectCalls } = createInspectUi({ cancel: true });
+
+  try {
+    await writeTerminalRunsForInspect(cwd, 12);
+
+    await handlers.get("baton:inspect")(undefined, createCtx(cwd, ui));
+
+    assert.equal(selectCalls.length, 1);
+    assert.equal(selectCalls[0].choices.length, 10);
+    assert.equal(
+      selectCalls[0].label,
+      "Choose a completed or failed run (newest 10 of 12; use /baton:inspect <count> to list more):",
+    );
+    assert.deepEqual(ui.notifications, []);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("baton:inspect reaches a run past the ten newest and states the hard-cap clamp", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-baton-cmd-inspect-count-"));
+  const { ui, selectCalls } = createInspectUi({ pick: (choices) => choices[choices.length - 1] });
+
+  try {
+    const ids = await writeTerminalRunsForInspect(cwd, 34);
+    const oldestOffered = ids[34 - TERMINAL_HISTORY_HARD_CAP];
+    await writeStepSummary(cwd, oldestOffered, "older run summary");
+
+    await handlers.get("baton:inspect")("30", createCtx(cwd, ui));
+
+    assert.equal(selectCalls.length, 1);
+    assert.equal(selectCalls[0].choices.length, TERMINAL_HISTORY_HARD_CAP);
+    assert.equal(
+      selectCalls[0].label,
+      `Choose a completed or failed run (newest ${TERMINAL_HISTORY_HARD_CAP} of 34; /baton:inspect lists at most ${TERMINAL_HISTORY_HARD_CAP}):`,
+    );
+    assert.match(selectCalls[0].choices[TERMINAL_HISTORY_HARD_CAP - 1], new RegExp(`run: ${oldestOffered}`));
+
+    assert.equal(ui.notifications.length, 2);
+    assert.deepEqual(ui.notifications[0], {
+      message: `Requested count 30 exceeds the cap: /baton:inspect lists at most ${TERMINAL_HISTORY_HARD_CAP}.`,
+      level: "info",
+    });
+    assert.equal(ui.notifications[1].level, "info");
+    assert.match(ui.notifications[1].message, new RegExp(`Step summaries for run ${oldestOffered}:`));
+    assert.match(ui.notifications[1].message, /older run summary/);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("baton:inspect names unreadable run directories in the bounded prompt", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-baton-cmd-inspect-skipped-"));
+  const { ui, selectCalls } = createInspectUi({ cancel: true });
+
+  try {
+    await writeTerminalRunsForInspect(cwd, 12);
+    const brokenId = "20200101000000-broken01";
+    await mkdir(join(cwd, ".pi", "baton", "runs", brokenId), { recursive: true });
+    await writeFile(getRunManifestPath(cwd, brokenId), "{not-json", "utf8");
+
+    await handlers.get("baton:inspect")(undefined, createCtx(cwd, ui));
+
+    assert.equal(selectCalls[0].choices.length, 10);
+    assert.equal(
+      selectCalls[0].label,
+      "Choose a completed or failed run (newest 10 of 12; use /baton:inspect <count> to list more; 1 run(s) skipped: unreadable or incomplete manifest):",
+    );
+    assert.deepEqual(ui.notifications, []);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("baton:inspect warns on a malformed count without opening the chooser", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-baton-cmd-inspect-bad-count-"));
+
+  try {
+    await writeTerminalRunsForInspect(cwd, 2);
+
+    for (const arg of ["0", "-5", "abc", "1e3", "1.5", "2 3"]) {
+      const { ui, selectCalls } = createInspectUi();
+      await handlers.get("baton:inspect")(arg, createCtx(cwd, ui));
+
+      assert.equal(selectCalls.length, 0, `argument ${JSON.stringify(arg)}`);
+      assert.equal(ui.notifications.length, 1, `argument ${JSON.stringify(arg)}`);
+      assert.equal(ui.notifications[0].level, "warning", `argument ${JSON.stringify(arg)}`);
+      assert.match(ui.notifications[0].message, /Invalid inspect count/);
+      assert.match(ui.notifications[0].message, /Use \/baton:inspect <count> with a positive whole number/);
+    }
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }

@@ -5,6 +5,8 @@ import { MissingAgentsError, validateWorkflowAgents } from "../lib/agents.ts";
 import { ensureBatonScaffolding } from "../lib/paths.ts";
 import { formatRunResultSummary, runContinuous } from "../lib/run-engine.ts";
 import {
+  formatInspectChooserPrompt,
+  formatInspectCountClampNotice,
   formatRunInspection,
   formatRunInspectionChoice,
   inspectSelectedRun,
@@ -265,14 +267,24 @@ export default function (pi: ExtensionAPI) {
 
   pi.registerCommand("baton:inspect", {
     description: "Inspect structured step summaries from a selected completed or failed run",
-    handler: async (_args, ctx) => {
+    handler: async (args, ctx) => {
       if (!requireUi(ctx)) return;
 
+      const rawCount = (args ?? "").trim();
+      let limit: number | undefined;
+      if (rawCount) {
+        if (!/^\d+$/.test(rawCount) || Number(rawCount) < 1) {
+          ctx.ui.notify(
+            "Invalid inspect count. Use /baton:inspect <count> with a positive whole number, e.g. /baton:inspect 15.",
+            "warning",
+          );
+          return;
+        }
+        limit = Number(rawCount);
+      }
+
       try {
-        const history = await loadTerminalRunHistory(ctx.cwd, {
-          limit: 10,
-          ensureDirectories: false,
-        });
+        const history = await loadTerminalRunHistory(ctx.cwd, { limit, ensureDirectories: false });
         if (history.runs.length === 0) {
           ctx.ui.notify(
             "No completed or failed Baton runs to inspect. Use /baton:history to review persisted run history.",
@@ -281,10 +293,15 @@ export default function (pi: ExtensionAPI) {
           return;
         }
 
+        if (limit !== undefined) {
+          const clampNotice = formatInspectCountClampNotice(limit, history.effectiveLimit);
+          if (clampNotice) ctx.ui.notify(clampNotice, "info");
+        }
+
         const choices = history.runs.map((manifest, index) =>
           formatRunInspectionChoice(manifest, index),
         );
-        const selectedChoice = await ctx.ui.select("Choose a completed or failed run:", choices);
+        const selectedChoice = await ctx.ui.select(formatInspectChooserPrompt(history), choices);
         if (!selectedChoice) return;
 
         const selectedIndex = choices.indexOf(selectedChoice);
