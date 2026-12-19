@@ -13,6 +13,7 @@ import { resolveStepModel } from "./model-routing.ts";
 import { ReviewContractError, parseStepEnvelope } from "./review-contract.ts";
 import { isTerminalRunState } from "./run-state.ts";
 import { readRunManifest, updateRunState, writeStepRecord } from "./run-store.ts";
+import { boundedNoticeText } from "./status.ts";
 import { loadWorkflowFromPath } from "./workflow-discovery.ts";
 import { isCompleteTransition } from "./workflow-schema.ts";
 import { isModelPlaceholder } from "./workflow-scaffold.ts";
@@ -292,7 +293,7 @@ export function formatRunResultSummary(summary: RunResultSummary): string {
   ];
 
   if (summary.failureReason) {
-    lines.push(`failure: ${summary.failureReason}`);
+    lines.push(`failure: ${boundedNoticeText(summary.failureReason)}`);
   }
 
   return lines.join("\n");

@@ -6,7 +6,27 @@ import test from "node:test";
 
 const { formatRunResultSummary, runContinuous } = await import("../lib/run-engine.ts");
 const { createIdleRun, loadActiveRun, readRunManifest, updateRunState } = await import("../lib/run-store.ts");
-const { getPackageWorkflowsDir, getRunOutputsDir, getRunStepsDir } = await import("../lib/paths.ts");
+const { getPackageWorkflowsDir, getRunManifestPath, getRunOutputsDir, getRunStepsDir } = await import("../lib/paths.ts");
+const { formatStatusSummary, STATUS_MAX_TEXT_CODE_POINTS } = await import("../lib/status.ts");
+
+const LONE_SURROGATE_PATTERN = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+
+function runResultSummary(failureReason) {
+  return {
+    state: failureReason === undefined ? "completed" : "failed",
+    lastStep: "review",
+    iteration: 2,
+    runDirectory: "/tmp/pi-baton/.pi/baton/runs/20260620000000-abcd1234",
+    ...(failureReason === undefined ? {} : { failureReason }),
+  };
+}
+
+const RESULT_FIELD_LINES = [
+  "state: failed",
+  "last step: review",
+  "iteration count: 2",
+  "run directory: /tmp/pi-baton/.pi/baton/runs/20260620000000-abcd1234",
+];
 
 function reviewOutput(judgment, extra = {}) {
   return `reviewed\n\`\`\`json\n${JSON.stringify({
@@ -534,6 +554,123 @@ test("runContinuous fails immediately on step execution failure", async () => {
     assert.equal(summary.state, "failed");
     assert.equal(summary.lastStep, "implement");
     assert.match(summary.failureReason ?? "", /boom/);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test("formatRunResultSummary keeps its four field lines in order and a short failure reason byte-identical", () => {
+  assert.deepEqual(formatRunResultSummary(runResultSummary("Review reject requires non-empty findings")).split("\n"), [
+    ...RESULT_FIELD_LINES,
+    "failure: Review reject requires non-empty findings",
+  ]);
+
+  assert.deepEqual(formatRunResultSummary(runResultSummary()).split("\n"), [
+    "state: completed",
+    "last step: review",
+    "iteration count: 2",
+    "run directory: /tmp/pi-baton/.pi/baton/runs/20260620000000-abcd1234",
+  ]);
+});
+
+test("formatRunResultSummary bounds a 5,000-character multi-line failure reason to one line", () => {
+  const reason =
+    `Step review failed\n    at runStep (lib/run-engine.ts:120:11)\nError: model refused\n${"agent tool output ".repeat(320)}`.trim();
+
+  assert.ok(reason.length >= 5000);
+  assert.ok(reason.includes("\n"));
+
+  const notice = formatRunResultSummary(runResultSummary(reason));
+  const lines = notice.split("\n");
+  const body = lines[4].slice("failure: ".length);
+
+  assert.equal(lines.length, 5);
+  assert.deepEqual(lines.slice(0, 4), RESULT_FIELD_LINES);
+  assert.equal(notice.match(/^failure: /gm)?.length, 1);
+  assert.equal(Array.from(body).length, STATUS_MAX_TEXT_CODE_POINTS + 1);
+  assert.ok(body.endsWith("…"));
+  assert.ok(body.startsWith("Step review failed at runStep (lib/run-engine.ts:120:11) Error: model refused agent tool output"));
+  assert.doesNotMatch(body, /[\u0000-\u001F\u007F-\u009F]/);
+  assert.doesNotMatch(body, LONE_SURROGATE_PATTERN);
+  assert.ok(notice.length < reason.length / 8, `notice stayed small: ${notice.length} of ${reason.length} characters`);
+
+  // One shared bound: the /baton:status notice renders the same reason identically.
+  const statusLine = formatStatusSummary({
+    id: "20260620000000-abcd1234",
+    state: "failed",
+    workflowId: "default-review-loop",
+    workflowName: "Default Review Loop",
+    workflowPath: "ignored",
+    workflowSource: "builtin",
+    taskBrief: "Bound the run result notice",
+    targetDirectory: "/tmp/pi-baton",
+    entryStep: "implement",
+    currentStep: null,
+    lastStep: "review",
+    iteration: 2,
+    iterationCap: 2,
+    createdAt: "2026-06-20T00:00:00.000Z",
+    updatedAt: "2026-06-20T00:00:00.000Z",
+    failureReason: reason,
+  })
+    .split("\n")
+    .at(-1);
+
+  assert.equal(lines[4], statusLine);
+});
+
+test("formatRunResultSummary never splits a surrogate pair at the failure limit", () => {
+  const emoji = "\uD83D\uDE00";
+  // The cut point (code point 300) falls inside the first emoji after the ASCII prefix.
+  const reason = `${"f".repeat(STATUS_MAX_TEXT_CODE_POINTS - 1)}${emoji.repeat(4)}`;
+  const body = formatRunResultSummary(runResultSummary(reason)).split("\n").at(-1).slice("failure: ".length);
+
+  assert.equal(body, `${"f".repeat(STATUS_MAX_TEXT_CODE_POINTS - 1)}${emoji}…`);
+  assert.equal(Array.from(body).length, STATUS_MAX_TEXT_CODE_POINTS + 1);
+  assert.doesNotMatch(body, LONE_SURROGATE_PATTERN);
+});
+
+test("runContinuous persists the full failure reason while the result notice bounds it", async () => {
+  const cwd = await mkdtemp(join(tmpdir(), "pi-baton-run-bounded-notice-"));
+  const reason = `Error: agent refused the step\n    at runStep (lib/run-engine.ts:120:11)\n${"tool output line\n".repeat(320)}`.trim();
+
+  try {
+    const manifest = await createIdleRun(cwd, {
+      workflowId: "default-review-loop",
+      workflowName: "Default Review Loop",
+      workflowPath: join(getPackageWorkflowsDir(), "default-review-loop.yaml"),
+      workflowSource: "builtin",
+      taskBrief: "Bounded run result notice test",
+      targetDirectory: cwd,
+      entryStep: "implement",
+      iterationCap: 2,
+    });
+
+    const summary = await runContinuous({
+      cwd,
+      runId: manifest.id,
+      stepRunner: async () => ({ exitCode: 1, outputText: "", stderr: reason }),
+    });
+
+    assert.equal(summary.state, "failed");
+    assert.equal(summary.failureReason, reason);
+
+    const persisted = JSON.parse(await readFile(getRunManifestPath(cwd, manifest.id), "utf8"));
+    assert.equal(persisted.failureReason, reason);
+
+    const lines = formatRunResultSummary(summary).split("\n");
+    const body = lines[4].slice("failure: ".length);
+
+    assert.equal(lines.length, 5);
+    assert.deepEqual(lines.slice(0, 4), [
+      "state: failed",
+      "last step: implement",
+      "iteration count: 0",
+      `run directory: ${join(cwd, ".pi", "baton", "runs", manifest.id)}`,
+    ]);
+    assert.equal(Array.from(body).length, STATUS_MAX_TEXT_CODE_POINTS + 1);
+    assert.ok(body.endsWith("…"));
+    assert.doesNotMatch(body, LONE_SURROGATE_PATTERN);
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
