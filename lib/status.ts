@@ -9,8 +9,9 @@ import type { RunManifest } from "./types.ts";
 
 /**
  * Code points kept per free-text notice field (`task brief`, `failure`, history workflow
- * name and last step). A cut value ends with `…`, so a bounded field renders at most
- * `STATUS_MAX_TEXT_CODE_POINTS + 1` code points.
+ * name and last step, and the `/baton:run` result notice's `failure` line). A cut value
+ * ends with `…`, so a bounded field renders at most `STATUS_MAX_TEXT_CODE_POINTS + 1`
+ * code points.
  */
 export const STATUS_MAX_TEXT_CODE_POINTS = 300;
 
@@ -51,8 +52,12 @@ function formatRelativeRunDirectory(runId: string): string {
   return `.pi/baton/runs/${runId}`.replace(/\\/g, "/");
 }
 
-/** Renders a manifest free-text field as one bounded line, marked with `…` when cut. */
-function boundedNoticeText(value: string): string {
+/**
+ * Renders a notice free-text field as one bounded line, marked with `…` when cut. Shared
+ * by `/baton:status`, `/baton:history` and the `/baton:run` result notice so one bound
+ * defines every surface that prints a manifest field.
+ */
+export function boundedNoticeText(value: string): string {
   const bounded = boundedSingleLineText(value, STATUS_MAX_TEXT_CODE_POINTS);
   return bounded.truncated ? `${bounded.text}…` : bounded.text;
 }
