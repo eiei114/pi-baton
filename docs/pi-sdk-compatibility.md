@@ -54,8 +54,8 @@ reaches a surface this package uses:
   sessions in the default directory of the session's cwd, and
   `usesDefaultSessionDir()` reports whether a custom directory was given instead
   of comparing folders. Pi Baton opens no `SessionManager`: a run is a directory
-  of manifests under `.pi/baton/runs/`, written through `withFileMutationQueue`,
-  and subagent steps start the Pi CLI with `--no-session`.
+  of JSON manifests under `.pi/baton/runs/`, written with `writeFile` from
+  `lib/run-store.ts`, and subagent steps start the Pi CLI with `--no-session`.
 - 1.8.0: OpenRouter's chat-completions image API was renamed from
   `openrouter-images` to `openrouter-chat-images`. Pi Baton shapes no provider
   request and declares no image model; it imports only the `Model` and `Message`
