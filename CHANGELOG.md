@@ -1,11 +1,18 @@
 # Changelog
 
-## [0.10.4] - not yet released
+## [0.10.5] - not yet released
 
-> `0.10.4` is not published on npm yet. It becomes installable only after a
+> `0.10.5` is not published on npm yet. It becomes installable only after a
 > maintainer completes a documented, maintainer-controlled release action (see
 > [`docs/release.md`](docs/release.md)); merging this version bump does not
-> publish it. Until then the newest installable version is `0.9.4`.
+> publish it. Until then the newest installable version is `0.10.4`.
+
+### Changed
+
+- Move the Pi SDK development/test pins to the 1.10.0 wave (`pi-agent-core`, `pi-ai`, `pi-coding-agent`, `pi-tui`), re-verify the extension in the actual Pi 1.10.0 host (all six commands registered and handled, no unhandled or extension load errors), and align `docs/pi-sdk-compatibility.md` and the captured `docs/verification/pi-sdk-smoke.json` with that wave; public peer ranges remain unchanged. The two breaking waves in between touch no Baton surface: 1.8.0 changes `getShellConfig()` to `commandTransport: "env"` on Windows, `SessionManager.open(path)` to create new sessions in the cwd's default session directory and renames OpenRouter's chat-completions image API to `openrouter-chat-images`, and 1.10.0 makes the `codemode` tool's `reachesTools` return no tools for a namespace registered late. Baton spawns the pinned Pi CLI without a shell, opens no `SessionManager`, shapes no provider request and registers no tools.
+- Bump the package version for the Pi SDK 1.10.0 wave.
+
+## [0.10.4] - 2026-12-20
 
 ### Added
 
