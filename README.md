@@ -40,14 +40,14 @@ pi install npm:pi-baton
 Pin a specific version when you want reproducible installs:
 
 ```bash
-pi install npm:pi-baton@0.9.4
+pi install npm:pi-baton@0.10.4
 ```
 
-Release status snapshot as of 2026-12-19: `0.9.4` is the newest version published
-on npm. `0.10.4` is prepared in [`CHANGELOG.md`](CHANGELOG.md) but is
+Release status snapshot as of 2026-12-23: `0.10.4` is the newest version published
+on npm. `0.10.5` is prepared in [`CHANGELOG.md`](CHANGELOG.md) but is
 **not yet published** — it becomes installable only after a maintainer dispatches
 a release action (see [`docs/release.md`](docs/release.md)). Until then, pin
-`@0.9.4` or omit the version.
+`@0.10.4` or omit the version.
 
 Install into the current project instead of your user Pi settings:
 
