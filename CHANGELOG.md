@@ -1,11 +1,12 @@
 # Changelog
 
-## [0.10.5] - not yet released
+## [0.10.6] - 2026-12-29
 
-> `0.10.5` is not published on npm yet. It becomes installable only after a
-> maintainer completes a documented, maintainer-controlled release action (see
-> [`docs/release.md`](docs/release.md)); merging this version bump does not
-> publish it. Until then the newest installable version is `0.10.4`.
+### Changed
+
+- Dependabot: chore(deps-dev): bump @types/node from 26.6.11 to 26.6.12 in the npm-dependencies group across 1 directory (#119).
+
+## [0.10.5] - 2026-12-23
 
 ### Changed
 

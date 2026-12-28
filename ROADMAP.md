@@ -9,8 +9,8 @@
 
 | Field | Value |
 |---|---|
-| Latest published release | **0.10.4** (git tag `v0.10.4`) |
-| Next planned | **0.10.5** — prepared in `package.json` but not yet published (re-verification on the Pi SDK 1.10.0 wave with refreshed compatibility evidence, on top of the 0.10.4 fixes already on `main`). Release stays a manual, owner-gated workflow. |
+| Latest published release | **0.10.5** (git tag `v0.10.5`) |
+| Next planned | **0.10.6** — prepared in `package.json` (development dependency refresh). Release stays a manual, owner-gated workflow. |
 | Stability | Early / pre-1.0; surface (`/baton:*` commands + YAML schema) is stabilizing |
 | CI | `npm run ci` green (typecheck + 181 tests + actual Pi SDK smoke + `npm pack --dry-run`) |
 | Security | `npm audit` reports 3 advisories (1 low, 2 moderate), all dev-only and transitive under the pinned Pi SDK (`minimatch`, `semver`) |
